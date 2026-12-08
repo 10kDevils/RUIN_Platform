@@ -1,0 +1,46 @@
+-- RUIN Platform: D1 schema
+-- Scribes upload snapshots of RUIN_MusterDB; the Worker merges every
+-- scribe's copy of an event into one record and mirrors it to Discord.
+
+CREATE TABLE IF NOT EXISTS scribes (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  name        TEXT NOT NULL,
+  token_hash  TEXT NOT NULL UNIQUE,      -- SHA-256 of the scribe's token, hex
+  created     INTEGER NOT NULL,
+  last_snap   INTEGER,                   -- game-file time of the newest upload
+  last_seen   INTEGER,                   -- server time of the newest upload
+  revoked     INTEGER NOT NULL DEFAULT 0
+);
+
+-- Each scribe's latest copy of each event it holds.
+CREATE TABLE IF NOT EXISTS copies (
+  scribe_id   INTEGER NOT NULL,
+  event_id    TEXT NOT NULL,
+  snap        INTEGER NOT NULL,          -- when the scribe's file was written
+  data        TEXT NOT NULL,             -- the event as JSON
+  PRIMARY KEY (scribe_id, event_id)
+);
+
+-- A scribe that held an event and then stopped holding it: the event was
+-- deleted in game (or pruned). The newest word among scribes wins.
+CREATE TABLE IF NOT EXISTS removals (
+  scribe_id   INTEGER NOT NULL,
+  event_id    TEXT NOT NULL,
+  snap        INTEGER NOT NULL,
+  PRIMARY KEY (scribe_id, event_id)
+);
+
+-- The merged event, and its Discord message.
+CREATE TABLE IF NOT EXISTS events (
+  id          TEXT PRIMARY KEY,
+  data        TEXT NOT NULL,             -- merged event as JSON
+  at          INTEGER NOT NULL,          -- start, epoch seconds
+  alive       INTEGER NOT NULL DEFAULT 1,
+  message_id  TEXT,                      -- Discord message in the events channel
+  posted_hash TEXT,                      -- hash of what the message shows now
+  reminded    INTEGER NOT NULL DEFAULT 0,
+  updated     INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS events_at ON events (at);
+CREATE INDEX IF NOT EXISTS copies_event ON copies (event_id);

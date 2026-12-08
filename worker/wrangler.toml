@@ -1,0 +1,19 @@
+name = "ruin-platform"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ruin-platform"
+database_id = "REPLACE_WITH_ID_FROM_wrangler_d1_create"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+# The Discord channel event posts go to (right-click the channel > Copy Channel ID).
+EVENTS_CHANNEL_ID = ""
+
+# Secrets, set with `npx wrangler secret put <NAME>` (never in this file):
+#   DISCORD_BOT_TOKEN   the bot's token from the Discord Developer Portal
+#   ADMIN_SECRET        any long random string; lets you add and revoke scribes

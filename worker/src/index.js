@@ -1,0 +1,224 @@
+// RUIN Platform Worker
+//   POST /ingest                 a scribe uploads its RUIN_MusterDB events
+//   POST /admin/scribes          (admin) add a scribe, returns its token once
+//   GET  /admin/scribes          (admin) list scribes
+//   POST /admin/scribes/:id/revoke
+//   GET  /health
+// Cron (every 5 minutes): 15-minute reminders, "Ended" on finished events,
+// and a retry for any Discord message that failed to update.
+
+import { mergeEvent, cleanEvent, KEEP_AFTER } from "./merge.js";
+import { Discord, eventMessage, reminderMessage } from "./discord.js";
+
+const VERSION = "0.1.0";
+const REMIND_BEFORE = 15 * 60;
+const MAX_EVENTS = 500;
+
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+const now = () => Math.floor(Date.now() / 1000);
+
+async function sha256(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function randomToken() {
+  const b = new Uint8Array(24);
+  crypto.getRandomValues(b);
+  return "rs_" + btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function bearer(req) {
+  const h = req.headers.get("Authorization") || "";
+  return h.startsWith("Bearer ") ? h.slice(7).trim() : "";
+}
+function safeEqual(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+function chunks(list, n) { const out = []; for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out; }
+
+// ---------------------------------------------------------------------------
+// Ingest
+// ---------------------------------------------------------------------------
+async function ingest(req, env) {
+  const token = bearer(req);
+  if (!token) return json({ error: "missing token" }, 401);
+  const scribe = await env.DB.prepare("SELECT * FROM scribes WHERE token_hash = ? AND revoked = 0").bind(await sha256(token)).first();
+  if (!scribe) return json({ error: "unknown or revoked token" }, 401);
+
+  let body;
+  try { body = await req.json(); } catch { return json({ error: "bad JSON" }, 400); }
+  const snap = Math.floor(Number(body.snap));
+  if (!snap || snap > now() + 300) return json({ error: "bad snap time" }, 400);
+  if (scribe.last_snap && snap <= scribe.last_snap) return json({ ok: true, ignored: "not newer than the last upload" });
+  if (!Array.isArray(body.events) || body.events.length > MAX_EVENTS) return json({ error: "events must be a list" }, 400);
+
+  const events = new Map();
+  for (const raw of body.events) { const ev = cleanEvent(raw); if (ev) events.set(ev.id, ev); }
+
+  const old = (await env.DB.prepare("SELECT event_id FROM copies WHERE scribe_id = ?").bind(scribe.id).all()).results.map((r) => r.event_id);
+  const dropped = old.filter((id) => !events.has(id));
+
+  const stmts = [];
+  for (const id of dropped) {
+    stmts.push(env.DB.prepare("DELETE FROM copies WHERE scribe_id = ? AND event_id = ?").bind(scribe.id, id));
+    stmts.push(env.DB.prepare("INSERT OR REPLACE INTO removals (scribe_id, event_id, snap) VALUES (?, ?, ?)").bind(scribe.id, id, snap));
+  }
+  for (const ev of events.values()) {
+    stmts.push(env.DB.prepare("INSERT OR REPLACE INTO copies (scribe_id, event_id, snap, data) VALUES (?, ?, ?, ?)").bind(scribe.id, ev.id, snap, JSON.stringify(ev)));
+    stmts.push(env.DB.prepare("DELETE FROM removals WHERE scribe_id = ? AND event_id = ?").bind(scribe.id, ev.id));
+  }
+  stmts.push(env.DB.prepare("UPDATE scribes SET last_snap = ?, last_seen = ? WHERE id = ?").bind(snap, now(), scribe.id));
+  for (const part of chunks(stmts, 50)) await env.DB.batch(part);
+
+  const affected = [...new Set([...old, ...events.keys()])];
+  const result = await remerge(env, affected);
+  const errors = await syncDiscord(env, result.changed);
+  return json({ ok: true, events: events.size, dropped: dropped.length, changed: result.changed.length, discordErrors: errors.length });
+}
+
+// Recompute the merged record for these event ids; returns those that changed.
+async function remerge(env, ids) {
+  const changed = [];
+  for (const part of chunks(ids, 50)) {
+    const q = part.map(() => "?").join(",");
+    const copies = (await env.DB.prepare(`SELECT event_id, snap, data FROM copies WHERE event_id IN (${q})`).bind(...part).all()).results;
+    const removals = (await env.DB.prepare(`SELECT event_id, snap FROM removals WHERE event_id IN (${q})`).bind(...part).all()).results;
+    const current = (await env.DB.prepare(`SELECT id, data, alive, at FROM events WHERE id IN (${q})`).bind(...part).all()).results;
+    const cur = new Map(current.map((r) => [r.id, r]));
+
+    for (const id of part) {
+      const merged = mergeEvent(
+        copies.filter((c) => c.event_id === id).map((c) => ({ snap: c.snap, ev: JSON.parse(c.data) })),
+        removals.filter((r) => r.event_id === id).map((r) => r.snap),
+      );
+      const before = cur.get(id);
+      if (merged) {
+        const data = JSON.stringify(merged);
+        if (before && before.alive && before.data === data) continue;
+        await env.DB.prepare(
+          "INSERT INTO events (id, data, at, alive, updated) VALUES (?, ?, ?, 1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, at = excluded.at, alive = 1, updated = excluded.updated",
+        ).bind(id, data, merged.at, now()).run();
+        changed.push(id);
+      } else if (before && before.alive) {
+        // gone from every scribe: pruned after it ended, or deleted in game
+        const ended = now() >= before.at + KEEP_AFTER - 600;
+        await env.DB.prepare("UPDATE events SET alive = ?, updated = ? WHERE id = ?").bind(ended ? 1 : 0, now(), id).run();
+        if (!ended) changed.push(id);
+      }
+    }
+  }
+  return { changed };
+}
+
+// ---------------------------------------------------------------------------
+// Discord mirror
+// ---------------------------------------------------------------------------
+function messageFor(row) {
+  const ev = JSON.parse(row.data);
+  return eventMessage(ev, { ended: now() >= row.at + KEEP_AFTER });
+}
+
+async function syncOne(env, discord, row) {
+  if (!row.alive) {
+    if (row.message_id) await discord.remove(row.message_id);
+    await env.DB.prepare("UPDATE events SET message_id = NULL, posted_hash = NULL WHERE id = ?").bind(row.id).run();
+    return;
+  }
+  const msg = messageFor(row);
+  const hash = await sha256(JSON.stringify(msg));
+  if (row.message_id && row.posted_hash === hash) return;
+  if (!row.message_id && now() >= row.at + KEEP_AFTER) return;   // never post an event that already ended
+  let id = row.message_id;
+  if (id) {
+    const r = await discord.edit(id, msg);
+    if (r.missing) id = null;               // someone deleted the message: post it again
+  }
+  if (!id) id = (await discord.post(msg)).id;
+  await env.DB.prepare("UPDATE events SET message_id = ?, posted_hash = ? WHERE id = ?").bind(id, hash, row.id).run();
+}
+
+async function syncDiscord(env, ids) {
+  const discord = new Discord(env);
+  if (!discord.ready || !ids.length) return [];
+  const errors = [];
+  for (const part of chunks(ids, 50)) {
+    const rows = (await env.DB.prepare(`SELECT * FROM events WHERE id IN (${part.map(() => "?").join(",")})`).bind(...part).all()).results;
+    rows.sort((a, b) => a.at - b.at);       // soonest first, so the channel reads in order
+    for (const row of rows) {
+      try { await syncOne(env, discord, row); } catch (e) { errors.push(String(e)); console.error(e); }
+    }
+  }
+  return errors;
+}
+
+async function scheduled(env) {
+  const discord = new Discord(env);
+  if (!discord.ready) return;
+  const t = now();
+  // reminders
+  const soon = (await env.DB.prepare("SELECT * FROM events WHERE alive = 1 AND reminded = 0 AND at > ? AND at <= ?").bind(t, t + REMIND_BEFORE).all()).results;
+  for (const row of soon) {
+    try {
+      await discord.post(reminderMessage(JSON.parse(row.data)));
+      await env.DB.prepare("UPDATE events SET reminded = 1 WHERE id = ?").bind(row.id).run();
+    } catch (e) { console.error(e); }
+  }
+  // anything whose message is out of date: ended events, earlier failures
+  const live = (await env.DB.prepare("SELECT * FROM events WHERE alive = 1 AND at > ?").bind(t - KEEP_AFTER - 86400).all()).results;
+  for (const row of live) { try { await syncOne(env, discord, row); } catch (e) { console.error(e); } }
+  // forget old events entirely after 30 days (their Discord messages stay)
+  const cutoff = t - 30 * 86400;
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM copies WHERE event_id IN (SELECT id FROM events WHERE at < ?)").bind(cutoff),
+    env.DB.prepare("DELETE FROM removals WHERE event_id IN (SELECT id FROM events WHERE at < ?)").bind(cutoff),
+    env.DB.prepare("DELETE FROM events WHERE at < ?").bind(cutoff),
+  ]);
+}
+
+// ---------------------------------------------------------------------------
+// Admin
+// ---------------------------------------------------------------------------
+async function admin(req, env, path) {
+  if (!env.ADMIN_SECRET || !safeEqual(bearer(req), env.ADMIN_SECRET)) return json({ error: "not allowed" }, 403);
+  if (req.method === "GET" && path === "/admin/scribes") {
+    const rows = (await env.DB.prepare("SELECT id, name, created, last_snap, last_seen, revoked FROM scribes ORDER BY id").all()).results;
+    return json({ scribes: rows });
+  }
+  if (req.method === "POST" && path === "/admin/scribes") {
+    const body = await req.json().catch(() => ({}));
+    const name = String(body.name || "").trim().slice(0, 48);
+    if (!name) return json({ error: "name required" }, 400);
+    const token = randomToken();
+    const r = await env.DB.prepare("INSERT INTO scribes (name, token_hash, created) VALUES (?, ?, ?)").bind(name, await sha256(token), now()).run();
+    return json({ id: r.meta.last_row_id, name, token, note: "Shown once. Paste it into ruin-scribe setup." });
+  }
+  const m = path.match(/^\/admin\/scribes\/(\d+)\/revoke$/);
+  if (req.method === "POST" && m) {
+    await env.DB.prepare("UPDATE scribes SET revoked = 1 WHERE id = ?").bind(Number(m[1])).run();
+    return json({ ok: true });
+  }
+  if (req.method === "POST" && path === "/admin/resync") {
+    const ids = (await env.DB.prepare("SELECT id FROM events WHERE alive = 1").all()).results.map((r) => r.id);
+    await env.DB.prepare("UPDATE events SET posted_hash = NULL").run();
+    return json({ ok: true, errors: await syncDiscord(env, ids) });
+  }
+  return json({ error: "not found" }, 404);
+}
+
+export default {
+  async fetch(req, env) {
+    const path = new URL(req.url).pathname.replace(/\/+$/, "") || "/";
+    try {
+      if (path === "/health") return json({ ok: true, version: VERSION, discord: new Discord(env).ready });
+      if (path === "/ingest" && req.method === "POST") return await ingest(req, env);
+      if (path.startsWith("/admin/")) return await admin(req, env, path);
+      return json({ error: "not found" }, 404);
+    } catch (e) {
+      console.error(e);
+      return json({ error: "server error" }, 500);
+    }
+  },
+  async scheduled(_event, env, ctx) { ctx.waitUntil(scheduled(env)); },
+};
