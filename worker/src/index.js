@@ -9,8 +9,9 @@
 
 import { mergeEvent, cleanEvent, KEEP_AFTER } from "./merge.js";
 import { Discord, eventMessage, reminderMessage } from "./discord.js";
+import { SCHEMA } from "./schema.js";
 
-const VERSION = "0.1.0";
+const VERSION = "0.1.1";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 
@@ -207,8 +208,18 @@ async function admin(req, env, path) {
   return json({ error: "not found" }, 404);
 }
 
+// Create the tables on first use, so a new database needs no setup step.
+let schemaReady = null;
+function ensureSchema(env) {
+  if (!schemaReady) {
+    schemaReady = env.DB.batch(SCHEMA.map((sql) => env.DB.prepare(sql))).catch((e) => { schemaReady = null; throw e; });
+  }
+  return schemaReady;
+}
+
 export default {
   async fetch(req, env) {
+    await ensureSchema(env);
     const path = new URL(req.url).pathname.replace(/\/+$/, "") || "/";
     try {
       if (path === "/health") return json({ ok: true, version: VERSION, discord: new Discord(env).ready });
@@ -220,5 +231,5 @@ export default {
       return json({ error: "server error" }, 500);
     }
   },
-  async scheduled(_event, env, ctx) { ctx.waitUntil(scheduled(env)); },
+  async scheduled(_event, env, ctx) { ctx.waitUntil(ensureSchema(env).then(() => scheduled(env))); },
 };

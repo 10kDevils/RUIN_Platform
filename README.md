@@ -32,17 +32,17 @@ Addons can't reach the internet. Every RUIN client already keeps a copy of the o
    That grants View Channel, Send Messages, Embed Links and Read Message History, nothing else.
 4. Make an `#events` channel that only org members can see. Turn on Developer Mode (User Settings → Advanced), then right-click the channel → **Copy Channel ID**.
 
-### 2. The Worker (needs Node.js 20 or later)
-```
-cd worker
-npm install
-npx wrangler login
-npx wrangler d1 create ruin-platform        # paste the database_id it prints into wrangler.toml
-npm run db:init
-npx wrangler secret put DISCORD_BOT_TOKEN   # paste the bot token
-npx wrangler secret put ADMIN_SECRET        # make up a long random password
-```
-Put the channel ID in `EVENTS_CHANNEL_ID` in `wrangler.toml`, then run `npm run deploy`. It prints your address, something like `https://ruin-platform.<you>.workers.dev`. Opening `/health` there should show `"discord": true`.
+### 2. The Worker
+The database (`ruin-platform`) already exists, and its ID is in `worker/wrangler.toml`. The Worker creates its own tables the first time it runs.
+
+1. Cloudflare dashboard → **Workers & Pages** → **Create** → **Import a repository** → pick `10kDevils/RUIN_Platform`, with root directory `worker`. Every push to `main` then deploys it.
+2. On the Worker's **Settings → Variables and Secrets** page, add:
+   - `EVENTS_CHANNEL_ID` (text): the Discord channel ID
+   - `DISCORD_BOT_TOKEN` (secret): the bot token
+   - `ADMIN_SECRET` (secret): a long random password you make up
+3. Open `https://ruin-platform.<you>.workers.dev/health`. It should show `"discord": true`.
+
+Prefer the command line? `npm install`, `npx wrangler login`, `npx wrangler secret put ...` and `npm run deploy` do the same from `worker/`.
 
 ### 3. Scribes
 Make a token for each officer who will run a Scribe (PowerShell or any terminal):
