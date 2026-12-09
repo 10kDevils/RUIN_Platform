@@ -25,7 +25,7 @@ jobs:
         working-directory: scribe
         run: |
           mkdir -p ../dist
-          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o ../dist/ruin-scribe.exe .
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -H=windowsgui" -o ../dist/ruin-scribe.exe .
           GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o ../dist/ruin-scribe-linux .
       - name: Release
         if: startsWith(github.ref, 'refs/tags/')
