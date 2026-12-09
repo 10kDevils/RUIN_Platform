@@ -3,7 +3,7 @@
 Takes RUIN data out of the game, for org members only. Version 0.1.0 does one thing: **RUIN Muster events show up in Discord.** Each event gets its own post with the time in every reader's local time, role counts against what's needed, who signed up, the roster and soft reserves. The post updates as people sign up in game. A reminder goes out 15 minutes before the start, and the post greys out once the event ends. Deleting an event in game deletes its post.
 
 ```
- WoW (RUIN Muster) ──saves on logout or /reload──▶ RUIN_MusterDB.lua
+ WoW (RUIN Muster) ──saves on logout or /reload──▶ RUIN_Muster.lua
                                                        │
                                      RUIN Scribe (2–5 officers' PCs or Steam Decks)
                                                        │ HTTPS, scribe token

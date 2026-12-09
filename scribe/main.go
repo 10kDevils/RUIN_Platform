@@ -5,7 +5,7 @@
 //
 //	ruin-scribe                 first run asks for the server and token, then keeps watching
 //	ruin-scribe setup URL TOKEN save the server and token
-//	ruin-scribe add-path PATH   watch a WoW folder (or a RUIN_MusterDB.lua) it didn't find itself
+//	ruin-scribe add-path PATH   watch a WoW folder (or a RUIN_Muster.lua) it didn't find itself
 //	ruin-scribe once            upload now and exit
 //	ruin-scribe status          show what it watches
 package main
@@ -26,8 +26,10 @@ import (
 	"time"
 )
 
-const version = "0.1.0"
-const svName = "RUIN_MusterDB.lua"
+const version = "0.1.1"
+
+// WoW names a saved file after the addon (RUIN_Muster), not the variable in it (RUIN_MusterDB).
+const svName = "RUIN_Muster.lua"
 
 type Config struct {
 	Server string   `json:"server"`
@@ -100,7 +102,7 @@ func wowRoots() []string {
 	return roots
 }
 
-// Every RUIN_MusterDB.lua under a WoW folder (any game flavor, any account),
+// Every RUIN_Muster.lua under a WoW folder (any game flavor, any account),
 // a game flavor folder, a WTF folder, or the file itself.
 func savedFilesUnder(p string) []string {
 	if strings.EqualFold(filepath.Base(p), svName) {
@@ -340,7 +342,7 @@ func main() {
 		}
 	case "add-path":
 		if len(os.Args) != 3 {
-			fail(errors.New("usage: ruin-scribe add-path <WoW folder or RUIN_MusterDB.lua>"))
+			fail(errors.New("usage: ruin-scribe add-path <WoW folder or RUIN_Muster.lua>"))
 		}
 		found := savedFilesUnder(os.Args[2])
 		if len(found) == 0 {
