@@ -10,8 +10,9 @@
 import { mergeEvent, cleanEvent, KEEP_AFTER } from "./merge.js";
 import { Discord, eventMessage, reminderMessage } from "./discord.js";
 import { SCHEMA } from "./schema.js";
+import { interactions, registerCommands } from "./interactions.js";
 
-const VERSION = "0.1.1";
+const VERSION = "0.1.3";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 
@@ -52,11 +53,19 @@ async function ingest(req, env) {
   try { body = await req.json(); } catch { return json({ error: "bad JSON" }, 400); }
   const snap = Math.floor(Number(body.snap));
   if (!snap || snap > now() + 300) return json({ error: "bad snap time" }, 400);
-  if (scribe.last_snap && snap <= scribe.last_snap) return json({ ok: true, ignored: "not newer than the last upload" });
   if (!Array.isArray(body.events) || body.events.length > MAX_EVENTS) return json({ error: "events must be a list" }, 400);
+  const r = await applySnapshot(env, scribe, snap, body.events);
+  if (r.ignored) return json({ ok: true, ignored: r.ignored });
+  return json({ ok: true, events: r.events, dropped: r.dropped, changed: r.changed, discordErrors: r.discordErrors });
+}
 
+// One source's full list of upcoming events, from a Scribe upload or a
+// /muster sync paste. Events it held before and no longer holds were deleted
+// in game; the newest word among sources wins (merge.js).
+export async function applySnapshot(env, scribe, snap, rawEvents) {
+  if (scribe.last_snap && snap <= scribe.last_snap) return { ignored: "not newer than the last upload" };
   const events = new Map();
-  for (const raw of body.events) { const ev = cleanEvent(raw); if (ev) events.set(ev.id, ev); }
+  for (const raw of rawEvents.slice(0, MAX_EVENTS)) { const ev = cleanEvent(raw); if (ev) events.set(ev.id, ev); }
 
   const old = (await env.DB.prepare("SELECT event_id FROM copies WHERE scribe_id = ?").bind(scribe.id).all()).results.map((r) => r.event_id);
   const dropped = old.filter((id) => !events.has(id));
@@ -76,7 +85,7 @@ async function ingest(req, env) {
   const affected = [...new Set([...old, ...events.keys()])];
   const result = await remerge(env, affected);
   const errors = await syncDiscord(env, result.changed);
-  return json({ ok: true, events: events.size, dropped: dropped.length, changed: result.changed.length, discordErrors: errors.length });
+  return { events: events.size, dropped: dropped.length, changed: result.changed.length, discordErrors: errors.length };
 }
 
 // Recompute the merged record for these event ids; returns those that changed.
@@ -155,6 +164,7 @@ async function syncDiscord(env, ids) {
 }
 
 async function scheduled(env) {
+  try { await registerCommands(env); } catch (e) { console.error(e); }
   const discord = new Discord(env);
   if (!discord.ready) return;
   const t = now();
@@ -200,6 +210,9 @@ async function admin(req, env, path) {
     await env.DB.prepare("UPDATE scribes SET revoked = 1 WHERE id = ?").bind(Number(m[1])).run();
     return json({ ok: true });
   }
+  if (req.method === "POST" && path === "/admin/register-commands") {
+    return json(await registerCommands(env, true));
+  }
   if (req.method === "POST" && path === "/admin/resync") {
     const ids = (await env.DB.prepare("SELECT id FROM events WHERE alive = 1").all()).results.map((r) => r.id);
     await env.DB.prepare("UPDATE events SET posted_hash = NULL").run();
@@ -218,12 +231,16 @@ function ensureSchema(env) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     await ensureSchema(env);
     const path = new URL(req.url).pathname.replace(/\/+$/, "") || "/";
     try {
-      if (path === "/health") return json({ ok: true, version: VERSION, discord: new Discord(env).ready });
+      if (path === "/health") {
+        const cmd = await env.DB.prepare("SELECT v FROM settings WHERE k = 'commands_v'").first();
+        return json({ ok: true, version: VERSION, discord: new Discord(env).ready, commands: Boolean(cmd), interactions: Boolean(env.DISCORD_PUBLIC_KEY) });
+      }
       if (path === "/ingest" && req.method === "POST") return await ingest(req, env);
+      if (path === "/interactions" && req.method === "POST") return await interactions(req, env, ctx, applySnapshot);
       if (path.startsWith("/admin/")) return await admin(req, env, path);
       return json({ error: "not found" }, 404);
     } catch (e) {

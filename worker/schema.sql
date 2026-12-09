@@ -44,3 +44,9 @@ CREATE TABLE IF NOT EXISTS events (
 
 CREATE INDEX IF NOT EXISTS events_at ON events (at);
 CREATE INDEX IF NOT EXISTS copies_event ON copies (event_id);
+
+-- Small settings the Worker keeps for itself (e.g. which slash commands are registered).
+CREATE TABLE IF NOT EXISTS settings (
+  k           TEXT PRIMARY KEY,
+  v           TEXT
+);

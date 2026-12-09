@@ -5,6 +5,7 @@ import http from "node:http";
 const port = Number(process.argv[2] || 8788);
 const messages = new Map();
 let next = 1000;
+const replies = [];
 
 http.createServer((req, res) => {
   let body = "";
@@ -12,6 +13,9 @@ http.createServer((req, res) => {
   req.on("end", () => {
     const send = (code, obj) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(obj ? JSON.stringify(obj) : ""); };
     if (req.url === "/_messages") return send(200, [...messages.entries()].map(([id, m]) => ({ id, ...m })));
+    if (req.url.startsWith("/applications/")) { console.log(req.method, req.url, "commands:", JSON.parse(body).map((c) => c.name).join(",")); return send(200, JSON.parse(body)); }
+    if (req.url.startsWith("/webhooks/")) { const msg = JSON.parse(body); console.log(req.method, "interaction reply:", msg.content); replies.push(msg.content); return send(200, {}); }
+    if (req.url === "/_replies") return send(200, replies);
     const m = req.url.match(/^\/channels\/(\w+)\/messages(?:\/(\w+))?$/);
     if (!m) return send(404, { message: "Unknown" });
     const msg = body ? JSON.parse(body) : null;

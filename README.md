@@ -1,6 +1,6 @@
 # RUIN Platform
 
-Takes RUIN data out of the game, for org members only. Version 0.1.0 does one thing: **RUIN Muster events show up in Discord.** Each event gets its own post with the time in every reader's local time, role counts against what's needed, who signed up, the roster and soft reserves. The post updates as people sign up in game. A reminder goes out 15 minutes before the start, and the post greys out once the event ends. Deleting an event in game deletes its post.
+Takes RUIN data out of the game, for org members only. It does one thing so far: **RUIN Muster events show up in Discord.** Each event gets its own post with the time in every reader's local time, role counts against what's needed, who signed up, the roster and soft reserves. The post updates as people sign up in game. A reminder goes out 15 minutes before the start, and the post greys out once the event ends. Deleting an event in game deletes its post.
 
 ```
  WoW (RUIN Muster) ──saves on logout or /reload──▶ RUIN_Muster.lua
@@ -13,6 +13,11 @@ Takes RUIN data out of the game, for org members only. Version 0.1.0 does one th
                                                        ▼
                                           Discord #events channel
 ```
+
+There are two ways to get events from the game to Discord:
+
+- **Copy for Discord (nothing to install).** In RUIN Muster, press Copy for Discord beside "Upcoming events" (or type `/muster discord`), then in Discord type `/muster sync` and paste. Long codes come in parts; paste each into its own box. Only people with Manage Server can use it unless a server admin gives it to a role (Server Settings → Integrations → RUIN Herald).
+- **RUIN Scribe (automatic).** Officers who run it get Discord updated on every reload or logout.
 
 Addons can't reach the internet. Every RUIN client already keeps a copy of the org's events, so only a few officers need to run the **Scribe**, a small app that uploads that copy whenever the game saves. When copies from different scribes disagree, the Worker merges them by Muster's own rules: the newest edit wins, and sign-ups come from the most recent save.
 
@@ -32,6 +37,9 @@ Addons can't reach the internet. Every RUIN client already keeps a copy of the o
    That grants View Channel, Send Messages, Embed Links and Read Message History, nothing else.
 4. Make an `#events` channel that only org members can see. Turn on Developer Mode (User Settings → Advanced), then right-click the channel → **Copy Channel ID**.
 
+### 1b. Slash commands
+On the Developer Portal, under **General Information**, set **Interactions Endpoint URL** to `https://ruin-platform.<you>.workers.dev/interactions`. Within 5 minutes the Worker registers `/muster` with Discord by itself (`/health` shows `"commands": true`).
+
 ### 2. The Worker
 The database (`ruin-platform`) already exists, and its ID is in `worker/wrangler.toml`. The Worker creates its own tables the first time it runs.
 
@@ -49,7 +57,7 @@ Make a token for each officer who will run a Scribe (PowerShell or any terminal)
 ```
 curl.exe -X POST https://ruin-platform.<you>.workers.dev/admin/scribes -H "Authorization: Bearer <ADMIN_SECRET>" -d "{\"name\":\"Tyler\"}"
 ```
-Each officer then runs `ruin-scribe.exe` (Windows) or `ruin-scribe-linux` (Steam Deck, in Desktop Mode). On first run it asks for the address and token, finds WoW on its own, and keeps watching while you play. If it doesn't find your install, run `ruin-scribe add-path "D:\Battle.net\World of Warcraft"`.
+Each officer then double-clicks `ruin-scribe.exe` (Windows) or runs `ruin-scribe-linux` (Steam Deck, in Desktop Mode). The first time, it asks for the address and token, finds WoW on its own, and offers to run hidden: it then starts with Windows (or at login) and shows no window. Double-clicking it again shows whether it's running and when it last uploaded; a newer download updates it. `ruin-scribe uninstall` stops it. Its log is `scribe.log` next to its settings. If it doesn't find your install, run `ruin-scribe add-path "D:\Battle.net\World of Warcraft"`.
 
 To list scribes, send `GET /admin/scribes`. To cut one off, send `POST /admin/scribes/<id>/revoke`. If someone deletes posts in the channel, `POST /admin/resync` reposts everything.
 

@@ -3,11 +3,15 @@
 // Steam Deck. WoW writes its saved files when you log out or /reload, so
 // that's when the Scribe sees new data.
 //
-//	ruin-scribe                 first run asks for the server and token, then keeps watching
+//	ruin-scribe                 asks for the server and token the first time, then offers to
+//	                            run hidden and start by itself (or shows that it's running)
+//	ruin-scribe install         run hidden from now on and start with Windows / at login
+//	ruin-scribe uninstall       stop it and don't start by itself any more
+//	ruin-scribe run             watch in this window (run --background: hidden, logs to a file)
 //	ruin-scribe setup URL TOKEN save the server and token
 //	ruin-scribe add-path PATH   watch a WoW folder (or a RUIN_Muster.lua) it didn't find itself
 //	ruin-scribe once            upload now and exit
-//	ruin-scribe status          show what it watches
+//	ruin-scribe status          show what it watches and whether it's running
 package main
 
 import (
@@ -26,7 +30,7 @@ import (
 	"time"
 )
 
-const version = "0.1.1"
+const version = "0.1.2"
 
 // WoW names a saved file after the addon (RUIN_Muster), not the variable in it (RUIN_MusterDB).
 const svName = "RUIN_Muster.lua"
@@ -216,8 +220,6 @@ func upload(c *Config, path string, mtime time.Time) (*uploadResult, error) {
 	return &r, nil
 }
 
-func logf(f string, a ...any) { fmt.Printf("%s  %s\n", time.Now().Format("15:04:05"), fmt.Sprintf(f, a...)) }
-
 func syncNow(c *Config) (time.Time, error) {
 	path, mtime := newest(c.files())
 	if path == "" {
@@ -232,6 +234,11 @@ func syncNow(c *Config) (time.Time, error) {
 	} else {
 		logf("Uploaded %d events from %s (%d changed).", r.Events, shortPath(path), r.Changed)
 	}
+	setState(func(s *statusInfo) {
+		s.LastUpload = time.Now().Format("Jan 2 15:04")
+		s.LastError = ""
+		s.Watching = shortPath(path)
+	})
 	return mtime, nil
 }
 
@@ -258,6 +265,9 @@ func watch(c *Config) {
 	for _, f := range files {
 		logf("Watching %s", shortPath(f))
 	}
+	if p, _ := newest(files); p != "" {
+		setState(func(s *statusInfo) { s.Watching = shortPath(p) })
+	}
 	var sent time.Time
 	lastScan := time.Now()
 	for {
@@ -269,6 +279,7 @@ func watch(c *Config) {
 		if path != "" && mtime.After(sent) && time.Since(mtime) > 3*time.Second {
 			if _, err := syncNow(c); err != nil {
 				logf("Upload failed: %v (will retry)", err)
+				setState(func(s *statusInfo) { s.LastError = err.Error() })
 				time.Sleep(60 * time.Second)
 				continue
 			}
@@ -316,14 +327,14 @@ func setup(c *Config, server, token string) error {
 
 func fail(err error) {
 	fmt.Fprintln(os.Stderr, "Error:", err)
-	if runtime.GOOS == "windows" && len(os.Args) == 1 {
-		fmt.Println("Press Enter to close.")
-		bufio.NewReader(os.Stdin).ReadString('\n')
-	}
+	pause()
 	os.Exit(1)
 }
 
 func main() {
+	if !(len(os.Args) > 2 && os.Args[1] == "run" && os.Args[2] == "--background") {
+		ensureConsole()
+	}
 	c, err := loadConfig()
 	if err != nil {
 		c = &Config{}
@@ -362,22 +373,125 @@ func main() {
 		}
 	case "status":
 		fmt.Printf("RUIN Scribe %s\nConfig: %s\nServer: %s\n", version, configPath(), c.Server)
+		if st := runningStatus(); st != nil {
+			fmt.Printf("Running in the background (version %s, since %s). Last upload: %s.\n", st.Version, st.Started, orNever(st.LastUpload))
+			if st.LastError != "" {
+				fmt.Println("Last problem: " + st.LastError)
+			}
+		} else {
+			fmt.Println("Not running in the background.")
+		}
 		for _, f := range c.files() {
 			st, _ := os.Stat(f)
 			fmt.Printf("  %s (saved %s)\n", f, st.ModTime().Format("Jan 2 15:04"))
 		}
 	case "version", "--version":
 		fmt.Println(version)
-	case "", "run":
+	case "install":
 		if c.Server == "" || c.Token == "" {
-			in := bufio.NewReader(os.Stdin)
-			fmt.Println("RUIN Scribe first-time setup. Your RUIN admin gives you both of these.")
-			if err := setup(c, prompt(in, "Server address: "), prompt(in, "Scribe token: ")); err != nil {
-				fail(err)
-			}
+			fail(errors.New("run setup first"))
 		}
+		if err := install(); err != nil {
+			fail(err)
+		}
+		fmt.Printf("RUIN Scribe now runs hidden and %s.\n", autostartName())
+	case "uninstall":
+		if err := uninstall(); err != nil {
+			fail(err)
+		}
+	case "run":
+		if len(os.Args) > 2 && os.Args[2] == "--background" {
+			runBackground(c)
+			return
+		}
+		if c.Server == "" || c.Token == "" {
+			firstSetup(c)
+		}
+		l, ok := claimInstance()
+		if !ok {
+			fail(errors.New("RUIN Scribe is already running in the background (ruin-scribe status shows it)"))
+		}
+		serveControl(l)
 		watch(c)
+	case "":
+		interactive(c)
 	default:
 		fail(fmt.Errorf("unknown command %q (setup, add-path, once, status, run)", cmd))
 	}
+}
+
+func orNever(s string) string {
+	if s == "" {
+		return "none yet"
+	}
+	return s
+}
+
+// pause keeps a window that Windows opened for the Scribe from vanishing.
+func pause() {
+	if runtime.GOOS == "windows" {
+		fmt.Println("Press Enter to close.")
+		bufio.NewReader(os.Stdin).ReadString('\n')
+	}
+}
+
+func firstSetup(c *Config) {
+	in := bufio.NewReader(os.Stdin)
+	fmt.Println("RUIN Scribe first-time setup. Your RUIN admin gives you both of these.")
+	if err := setup(c, prompt(in, "Server address: "), prompt(in, "Scribe token: ")); err != nil {
+		fail(err)
+	}
+}
+
+// interactive is a double-click: set up if needed, then run hidden from now on.
+func interactive(c *Config) {
+	if c.Server == "" || c.Token == "" {
+		firstSetup(c)
+	}
+	if st := runningStatus(); st != nil {
+		fmt.Printf("RUIN Scribe is running in the background (version %s). Last upload: %s.\n", st.Version, orNever(st.LastUpload))
+		if st.LastError != "" {
+			fmt.Println("Last problem: " + st.LastError)
+		}
+		if st.Version != version {
+			fmt.Printf("Updating it to %s...\n", version)
+			if err := install(); err != nil {
+				fail(err)
+			}
+			fmt.Println("Updated.")
+		}
+		fmt.Println("Nothing else to do. (To stop it for good: ruin-scribe uninstall)")
+		pause()
+		return
+	}
+	in := bufio.NewReader(os.Stdin)
+	answer := strings.ToLower(prompt(in, fmt.Sprintf("Run RUIN Scribe hidden from now on? It %s and needs nothing from you. [Y/n] ", autostartName())))
+	if answer == "" || strings.HasPrefix(answer, "y") {
+		if err := install(); err != nil {
+			fail(err)
+		}
+		fmt.Printf("Done. RUIN Scribe runs hidden and %s. Its log: %s\n", autostartName(), logPath())
+		pause()
+		return
+	}
+	l, ok := claimInstance()
+	if !ok {
+		fail(errors.New("RUIN Scribe is already running"))
+	}
+	serveControl(l)
+	watch(c)
+}
+
+func runBackground(c *Config) {
+	useLogFile()
+	l, ok := claimInstance()
+	if !ok {
+		return // already running
+	}
+	serveControl(l)
+	if c.Server == "" || c.Token == "" {
+		logf("Not set up yet: run ruin-scribe once to enter the server and token.")
+		select {}
+	}
+	watch(c)
 }

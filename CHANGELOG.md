@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3
+- **/muster sync in Discord: no program needed.** RUIN Muster's new Copy for Discord button gives a code for every upcoming event; an officer types /muster sync, pastes it, and RUIN Herald updates all the posts (deleted events disappear too). Long codes come in parts, one per paste box. Discord's Manage Server permission by default; server admins can give it to a role (Server Settings > Integrations > RUIN Herald).
+- The Worker answers Discord over HTTP (signed requests only) and registers /muster by itself.
+- **Scribe 0.1.2 runs hidden.** Double-click once: it asks to run hidden and start with Windows (or at login on Linux / Steam Deck), with no window. Double-clicking again shows its status, and a newer download updates it. ruin-scribe uninstall stops it.
+- /health also shows whether /muster is registered.
+
 ## 0.1.2
 - Scribe 0.1.1 finds RUIN Muster's saved data: WoW names the file RUIN_Muster.lua (after the addon), not RUIN_MusterDB.lua.
 

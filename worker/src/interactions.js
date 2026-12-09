@@ -1,0 +1,151 @@
+// Discord slash commands, answered over HTTP (no always-on bot connection).
+//   /muster sync   opens a box to paste RUIN Muster's "Copy for Discord" code;
+//                  RUIN Herald then updates every event post from it.
+// Discord sends each interaction to POST /interactions, signed with the
+// application's Ed25519 key; anything unsigned is refused.
+// Who can use it: Manage Server by default. Server admins can give it to a
+// role in Server Settings > Integrations > RUIN Herald.
+
+import { decodeCode, payloadEvents } from "./code.js";
+
+export const COMMANDS_VERSION = "1";
+export const COMMANDS = [{
+  name: "muster",
+  description: "RUIN Muster events",
+  type: 1,
+  default_member_permissions: "32",          // Manage Server
+  contexts: [0],                             // servers only
+  integration_types: [0],
+  options: [{ type: 1, name: "sync", description: "Paste a Copy for Discord code from RUIN Muster to update the event posts" }],
+}];
+
+const EPHEMERAL = 64;
+const PARTS = 5;
+
+function hexToBytes(hex) {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+  return out;
+}
+
+export async function verifySignature(env, req, body) {
+  const sig = req.headers.get("X-Signature-Ed25519");
+  const ts = req.headers.get("X-Signature-Timestamp");
+  if (!sig || !ts || !env.DISCORD_PUBLIC_KEY || !/^[0-9a-f]{128}$/i.test(sig)) return false;
+  try {
+    const key = await crypto.subtle.importKey("raw", hexToBytes(env.DISCORD_PUBLIC_KEY), { name: "Ed25519" }, false, ["verify"]);
+    return await crypto.subtle.verify("Ed25519", key, hexToBytes(sig), new TextEncoder().encode(ts + body));
+  } catch {
+    return false;
+  }
+}
+
+const reply = (obj) => new Response(JSON.stringify(obj), { headers: { "Content-Type": "application/json" } });
+
+function syncModal() {
+  const rows = [];
+  for (let i = 1; i <= PARTS; i++) {
+    rows.push({ type: 1, components: [{
+      type: 4, custom_id: `part${i}`, style: 2, max_length: 4000, required: i === 1,
+      label: i === 1 ? "Code from RUIN Muster" : `Part ${i} (only if Muster showed parts)`,
+      placeholder: i === 1 ? "In Muster press Copy for Discord, Ctrl+C, then paste here" : undefined,
+    }] });
+  }
+  return { type: 9, data: { custom_id: "muster_sync", title: "Sync RUIN Muster events", components: rows } };
+}
+
+function modalText(data) {
+  const parts = [];
+  for (const row of data.components || []) for (const c of row.components || []) {
+    const m = String(c.custom_id || "").match(/^part(\d)$/);
+    if (m) parts[Number(m[1])] = c.value || "";
+  }
+  return parts.filter(Boolean).join("");
+}
+
+// One pseudo-scribe per Discord user, so their pastes merge like Scribe uploads.
+async function pasteScribe(env, user) {
+  const key = "discord:" + user.id;
+  let row = await env.DB.prepare("SELECT * FROM scribes WHERE token_hash = ?").bind(key).first();
+  if (!row) {
+    await env.DB.prepare("INSERT INTO scribes (name, token_hash, created) VALUES (?, ?, ?)")
+      .bind(("Discord: " + (user.global_name || user.username || user.id)).slice(0, 48), key, Math.floor(Date.now() / 1000)).run();
+    row = await env.DB.prepare("SELECT * FROM scribes WHERE token_hash = ?").bind(key).first();
+  }
+  return row;
+}
+
+function ago(seconds) {
+  if (seconds < 90) return "just now";
+  if (seconds < 5400) return `${Math.round(seconds / 60)} minutes ago`;
+  if (seconds < 129600) return `${Math.round(seconds / 3600)} hours ago`;
+  return `${Math.round(seconds / 86400)} days ago`;
+}
+
+export async function handlePaste(env, interaction, applySnapshot) {
+  const user = (interaction.member && interaction.member.user) || interaction.user || {};
+  const decoded = decodeCode(modalText(interaction.data));
+  if (decoded.error) return "❌ " + decoded.error;
+  const p = decoded.payload;
+  const nowS = Math.floor(Date.now() / 1000);
+  if (p.t > nowS + 300) return "❌ That code's time is in the future. Check your PC's clock and copy it again.";
+  const scribe = await pasteScribe(env, user);
+  if (scribe.revoked) return "❌ Syncing from your Discord account was turned off by a RUIN admin.";
+  const r = await applySnapshot(env, scribe, Math.floor(p.t), payloadEvents(p));
+  if (r.ignored) return "ℹ️ Already up to date: you've synced this code, or a newer one, before. Press Copy for Discord again for a fresh code.";
+  const from = typeof p.by === "string" ? p.by.split("-")[0] : "Muster";
+  let msg = `✅ Synced ${r.events} upcoming event${r.events === 1 ? "" : "s"} from ${from}'s RUIN Muster (copied ${ago(nowS - p.t)}). `;
+  msg += r.changed ? `${r.changed} post${r.changed === 1 ? "" : "s"} updated.` : "Discord already matched.";
+  if (r.discordErrors) msg += ` ${r.discordErrors} post${r.discordErrors === 1 ? "" : "s"} couldn't be updated; I'll retry within 5 minutes.`;
+  return msg;
+}
+
+async function editOriginal(env, token, content) {
+  const base = env.DISCORD_API || "https://discord.com/api/v10";
+  await fetch(`${base}/webhooks/${env.DISCORD_APP_ID}/${token}/messages/@original`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ content, allowed_mentions: { parse: [] } }),
+  });
+}
+
+export async function interactions(req, env, ctx, applySnapshot) {
+  const body = await req.text();
+  if (!(await verifySignature(env, req, body))) return new Response("invalid request signature", { status: 401 });
+  let i;
+  try { i = JSON.parse(body); } catch { return new Response("bad JSON", { status: 400 }); }
+
+  if (i.type === 1) return reply({ type: 1 });                                  // PING
+  if (!i.guild_id) return reply({ type: 4, data: { content: "Use this in your RUIN server.", flags: EPHEMERAL } });
+
+  if (i.type === 2 && i.data && i.data.name === "muster") {
+    const sub = (i.data.options || [])[0];
+    if (sub && sub.name === "sync") return reply(syncModal());
+  }
+  if (i.type === 5 && i.data && i.data.custom_id === "muster_sync") {
+    // answer within Discord's 3 seconds, then do the work and fill in the reply
+    ctx.waitUntil((async () => {
+      let msg;
+      try { msg = await handlePaste(env, i, applySnapshot); } catch (e) { console.error(e); msg = "❌ Something went wrong on RUIN's server. Try again in a minute."; }
+      await editOriginal(env, i.token, msg).catch((e) => console.error(e));
+    })());
+    return reply({ type: 5, data: { flags: EPHEMERAL } });
+  }
+  return reply({ type: 4, data: { content: "RUIN Herald doesn't know that command yet.", flags: EPHEMERAL } });
+}
+
+// Registers /muster with Discord once per COMMANDS_VERSION (called from the cron job).
+export async function registerCommands(env, force = false) {
+  if (!env.DISCORD_BOT_TOKEN || !env.DISCORD_APP_ID) return { skipped: "bot token or app id missing" };
+  const row = await env.DB.prepare("SELECT v FROM settings WHERE k = 'commands_v'").first();
+  if (!force && row && row.v === COMMANDS_VERSION) return { skipped: "already registered" };
+  const base = env.DISCORD_API || "https://discord.com/api/v10";
+  const res = await fetch(`${base}/applications/${env.DISCORD_APP_ID}/commands`, {
+    method: "PUT",
+    headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}`, "Content-Type": "application/json" },
+    body: JSON.stringify(COMMANDS),
+  });
+  if (!res.ok) throw new Error(`registering commands: ${res.status} ${await res.text()}`);
+  await env.DB.prepare("INSERT OR REPLACE INTO settings (k, v) VALUES ('commands_v', ?)").bind(COMMANDS_VERSION).run();
+  return { registered: COMMANDS.map((c) => c.name) };
+}

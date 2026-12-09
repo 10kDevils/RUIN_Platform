@@ -9,6 +9,11 @@ binding = "DB"
 database_name = "ruin-platform"
 database_id = "c44b5741-91c9-4519-8555-3dfd4b22d71d"
 
+[vars]
+# RUIN Herald on the Discord Developer Portal (General Information); neither is secret.
+DISCORD_APP_ID = "1579888119602225174"
+DISCORD_PUBLIC_KEY = "6e67b5d41fa6e6eb184f9093d49811b4fee50db1f5acab642d302e160e3ae71d"
+
 [triggers]
 crons = ["*/5 * * * *"]
 
