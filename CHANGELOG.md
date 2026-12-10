@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.4
+- Scribe 0.1.3: fixed its window not taking typing on Windows (keys went to File Explorer, and Enter opened another copy). The Scribe is an ordinary console program again; running hidden uses a separate windowless copy, ruin-scribe-hidden.exe, that install writes beside it.
+
 ## 0.1.3
 - **/muster sync in Discord: no program needed.** RUIN Muster's new Copy for Discord button gives a code for every upcoming event; an officer types /muster sync, pastes it, and RUIN Herald updates all the posts (deleted events disappear too). Long codes come in parts, one per paste box. Discord's Manage Server permission by default; server admins can give it to a role (Server Settings > Integrations > RUIN Herald).
 - The Worker answers Discord over HTTP (signed requests only) and registers /muster by itself.

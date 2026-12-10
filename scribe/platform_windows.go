@@ -2,10 +2,11 @@
 
 package main
 
-// Windows: the exe is built as a windowed app (-H=windowsgui), so running
-// hidden shows nothing at all. When a person runs it, it opens (or borrows)
-// a console window for its questions. "Start with Windows" is a per-user Run
-// entry: no administrator rights needed.
+// Windows: ruin-scribe.exe is an ordinary console program, so its questions
+// work like any command window. To run hidden, install writes a second copy,
+// ruin-scribe-hidden.exe, marked as a windowed program (one byte in its
+// header), which Windows starts with no window at all. "Start with Windows"
+// is a per-user Run entry for that copy: no administrator rights needed.
 
 import (
 	"fmt"
@@ -18,25 +19,9 @@ import (
 const runKey = `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
 const runName = "RUIN Scribe"
 
-var kernel32 = syscall.NewLazyDLL("kernel32.dll")
-
-// ensureConsole gives the Scribe a console window for interactive use.
-func ensureConsole() {
-	attach := kernel32.NewProc("AttachConsole")
-	alloc := kernel32.NewProc("AllocConsole")
-	if r, _, _ := attach.Call(uintptr(^uint32(0))); r == 0 { // ATTACH_PARENT_PROCESS
-		if r, _, _ := alloc.Call(); r == 0 {
-			return
-		}
-	}
-	if f, err := os.OpenFile("CONOUT$", os.O_RDWR, 0); err == nil {
-		os.Stdout, os.Stderr = f, f
-		logOut = f
-	}
-	if f, err := os.OpenFile("CONIN$", os.O_RDWR, 0); err == nil {
-		os.Stdin = f
-	}
-}
+// ensureConsole: the Scribe is an ordinary console program, so Windows gives
+// it a normal window (with keyboard focus) when someone runs it.
+func ensureConsole() {}
 
 func hidden(cmd *exec.Cmd) *exec.Cmd {
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
@@ -52,6 +37,7 @@ func installDir() string {
 }
 
 func installedExe() string { return filepath.Join(installDir(), "ruin-scribe.exe") }
+func hiddenExe() string    { return filepath.Join(installDir(), "ruin-scribe-hidden.exe") }
 
 func install() error {
 	stopRunning()
@@ -68,11 +54,26 @@ func install() error {
 			return fmt.Errorf("copying to %s: %w", dst, err)
 		}
 	}
-	value := fmt.Sprintf(`"%s" run --background`, dst)
+	raw, err := os.ReadFile(dst)
+	if err != nil {
+		return err
+	}
+	if err := markWindowless(raw); err != nil {
+		return err
+	}
+	tmp := hiddenExe() + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o755); err != nil {
+		return err
+	}
+	if err := copyFile(tmp, hiddenExe()); err != nil {
+		return fmt.Errorf("writing %s: %w", hiddenExe(), err)
+	}
+	_ = os.Remove(tmp)
+	value := fmt.Sprintf(`"%s" run --background`, hiddenExe())
 	if out, err := hidden(exec.Command("reg", "add", runKey, "/v", runName, "/t", "REG_SZ", "/d", value, "/f")).CombinedOutput(); err != nil {
 		return fmt.Errorf("adding it to Windows start-up: %v %s", err, out)
 	}
-	cmd := hidden(exec.Command(dst, "run", "--background"))
+	cmd := hidden(exec.Command(hiddenExe(), "run", "--background"))
 	cmd.SysProcAttr.CreationFlags |= 0x00000008 | 0x00000200 // DETACHED_PROCESS, CREATE_NEW_PROCESS_GROUP
 	return cmd.Start()
 }

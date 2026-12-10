@@ -7,6 +7,7 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -167,4 +168,22 @@ func samePath(a, b string) bool {
 	aa, _ := filepath.Abs(a)
 	bb, _ := filepath.Abs(b)
 	return strings.EqualFold(filepath.Clean(aa), filepath.Clean(bb))
+}
+
+// markWindowless flips a Windows program's subsystem from console (3) to
+// windowed (2), so Windows starts that copy without opening a window.
+func markWindowless(exe []byte) error {
+	if len(exe) < 0x40 || exe[0] != 'M' || exe[1] != 'Z' {
+		return errors.New("not a Windows program")
+	}
+	pe := int(exe[0x3c]) | int(exe[0x3d])<<8 | int(exe[0x3e])<<16 | int(exe[0x3f])<<24
+	sub := pe + 24 + 68 // PE signature + COFF header, then Subsystem in the optional header
+	if pe <= 0 || sub+2 > len(exe) || string(exe[pe:pe+4]) != "PE\x00\x00" {
+		return errors.New("not a Windows program")
+	}
+	if exe[sub] != 2 && exe[sub] != 3 {
+		return fmt.Errorf("unexpected program type %d", exe[sub])
+	}
+	exe[sub], exe[sub+1] = 2, 0
+	return nil
 }

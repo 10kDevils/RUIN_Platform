@@ -87,3 +87,27 @@ func TestFindsFiles(t *testing.T) {
 		t.Fatalf("shortPath %q", got)
 	}
 }
+
+func TestMarkWindowlessOnRealBuild(t *testing.T) {
+	exe := os.Getenv("RUIN_WINDOWS_EXE")
+	if exe == "" {
+		t.Skip("set RUIN_WINDOWS_EXE to a Windows build")
+	}
+	raw, err := os.ReadFile(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pe := int(raw[0x3c]) | int(raw[0x3d])<<8
+	if raw[pe+24+68] != 3 {
+		t.Fatalf("build should be a console program, got subsystem %d", raw[pe+24+68])
+	}
+	if err := markWindowless(raw); err != nil {
+		t.Fatal(err)
+	}
+	if raw[pe+24+68] != 2 {
+		t.Fatalf("subsystem now %d", raw[pe+24+68])
+	}
+	if markWindowless([]byte("not a program at all, just some text here to be long enough......")) == nil {
+		t.Fatal("accepted a non-program")
+	}
+}
