@@ -50,6 +50,29 @@ await wait(1000);
 rs = await replies();
 check(/isn't a RUIN Muster code/.test(rs.at(-1) || ""), "a wrong paste gets a helpful message");
 
+// the event arrived by paste; the Scribe, which never sent it, now uploads without it
+const admin = { "Authorization": "Bearer adminsecret", "Content-Type": "application/json" };
+const sc = await (await fetch(worker + "/admin/scribes", { method: "POST", headers: admin, body: JSON.stringify({ name: "PC" }) })).json();
+const up = (snap, events) => fetch(worker + "/ingest", { method: "POST", headers: { Authorization: "Bearer " + sc.token, "Content-Type": "application/json" }, body: JSON.stringify({ snap, events }) }).then((r) => r.json());
+const nowS = Math.floor(Date.now() / 1000);
+const soon = { id: "soon1", title: "Ony", kind: "Raid", at: nowS + 600, t: nowS - 600, by: "Tyler", signups: { "Player-1": { n: "Asterion", c: "WARRIOR", role: "T", t: nowS - 500 } } };
+await up(nowS - 300, [soon]);
+await fetch(worker + "/__scheduled?cron=*/5+*+*+*+*");
+await wait(1500);
+let all = await (await fetch(fake + "/_messages")).json();
+check(all.some((m) => /Ony/.test(m.content || "")), "a reminder goes out 10 minutes before");
+const before = all.length;
+// a second source (a paste) holds it too, then the Scribe uploads without it: deleted in game
+await up(nowS - 60, []);
+await wait(1500);
+all = await (await fetch(fake + "/_messages")).json();
+check(!all.some((m) => /Ony/.test(m.content || "") || (m.embeds && /^Ony/.test(m.embeds[0].title))), "deleting the event removes its post and its reminder");
+check(!all.some((m) => m.embeds && /Zul'Gurub/.test(m.embeds[0].title)), "the pasted event the Scribe's list lacks is removed too");
+await fetch(worker + "/__scheduled?cron=*/5+*+*+*+*");
+await wait(1000);
+all = await (await fetch(fake + "/_messages")).json();
+check(!all.some((m) => /Ony/.test(m.content || "")), "and no new reminder for it afterwards");
+
 const dm = await send({ type: 2, user: member.user, data: { name: "muster", options: [{ type: 1, name: "sync" }] } });
 check(/Use this in your RUIN server/.test(dm.json?.data?.content || ""), "refuses outside a server");
 console.log(`${pass} passed, ${fail} failed`);

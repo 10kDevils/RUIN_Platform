@@ -50,3 +50,9 @@ CREATE TABLE IF NOT EXISTS settings (
   k           TEXT PRIMARY KEY,
   v           TEXT
 );
+
+-- Reminder messages, so they're deleted along with a deleted event.
+CREATE TABLE IF NOT EXISTS reminders (
+  event_id    TEXT PRIMARY KEY,
+  message_id  TEXT
+);

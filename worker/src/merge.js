@@ -7,23 +7,28 @@
 //   - roster: the copy with the newest rosterT wins
 //   - sign-ups: the newest snapshot's list, plus any sign-up elsewhere that
 //     is newer than that snapshot (made after that scribe last saved)
-//   - deleted: a scribe that held the event stopped holding it, and nobody
-//     has uploaded a copy with it since
+//   - deleted: a source (Scribe upload or /muster sync paste) sent its full
+//     list without the event, after the event's last edit, and nobody has
+//     sent a copy with it since
 
 export const KEEP_AFTER = 6 * 3600;   // Muster keeps an event this long after its start
+export const REMOVAL_GRACE = 120;     // a list must be this much newer than the last edit to count as a deletion
 
 /**
  * @param {{snap:number, ev:object}[]} copies  every scribe's current copy
- * @param {number[]} removalSnaps              when scribes that held it dropped it
+ * @param {number[]} removalSnaps              when sources sent a full list without it
  * @returns {object|null} the merged event, or null when it is gone
  */
 export function mergeEvent(copies, removalSnaps = []) {
   if (!copies.length) return null;
   const newestCopy = Math.max(...copies.map((c) => c.snap));
-  const newestRemoval = removalSnaps.length ? Math.max(...removalSnaps) : -Infinity;
-  if (newestRemoval > newestCopy) return null;
-
   const byEdit = [...copies].sort((a, b) => (b.ev.t || 0) - (a.ev.t || 0) || b.snap - a.snap);
+  const lastEdit = byEdit[0].ev.t || 0;
+  const newestRemoval = removalSnaps.length ? Math.max(...removalSnaps) : -Infinity;
+  // a list that left the event out counts once it's newer than every copy and
+  // than the last edit (so a source that hadn't heard of a new event yet doesn't delete it)
+  if (newestRemoval > newestCopy && newestRemoval >= lastEdit + REMOVAL_GRACE) return null;
+
   const base = structuredClone(byEdit[0].ev);
 
   const freshest = copies.find((c) => c.snap === newestCopy);

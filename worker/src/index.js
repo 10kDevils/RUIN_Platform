@@ -12,7 +12,7 @@ import { Discord, eventMessage, reminderMessage } from "./discord.js";
 import { SCHEMA } from "./schema.js";
 import { interactions, registerCommands } from "./interactions.js";
 
-const VERSION = "0.1.3";
+const VERSION = "0.1.4";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 
@@ -69,10 +69,17 @@ export async function applySnapshot(env, scribe, snap, rawEvents) {
 
   const old = (await env.DB.prepare("SELECT event_id FROM copies WHERE scribe_id = ?").bind(scribe.id).all()).results.map((r) => r.event_id);
   const dropped = old.filter((id) => !events.has(id));
+  // every source holds the whole org's events, so any upcoming event missing
+  // from this list was deleted in game, even if this source never sent it before
+  const live = (await env.DB.prepare("SELECT id FROM events WHERE alive = 1 AND at > ?").bind(now() - KEEP_AFTER).all()).results.map((r) => r.id);
+  const missing = live.filter((id) => !events.has(id) && !dropped.includes(id));
 
   const stmts = [];
   for (const id of dropped) {
     stmts.push(env.DB.prepare("DELETE FROM copies WHERE scribe_id = ? AND event_id = ?").bind(scribe.id, id));
+    stmts.push(env.DB.prepare("INSERT OR REPLACE INTO removals (scribe_id, event_id, snap) VALUES (?, ?, ?)").bind(scribe.id, id, snap));
+  }
+  for (const id of missing) {
     stmts.push(env.DB.prepare("INSERT OR REPLACE INTO removals (scribe_id, event_id, snap) VALUES (?, ?, ?)").bind(scribe.id, id, snap));
   }
   for (const ev of events.values()) {
@@ -82,7 +89,7 @@ export async function applySnapshot(env, scribe, snap, rawEvents) {
   stmts.push(env.DB.prepare("UPDATE scribes SET last_snap = ?, last_seen = ? WHERE id = ?").bind(snap, now(), scribe.id));
   for (const part of chunks(stmts, 50)) await env.DB.batch(part);
 
-  const affected = [...new Set([...old, ...events.keys()])];
+  const affected = [...new Set([...old, ...missing, ...events.keys()])];
   const result = await remerge(env, affected);
   const errors = await syncDiscord(env, result.changed);
   return { events: events.size, dropped: dropped.length, changed: result.changed.length, discordErrors: errors.length };
@@ -132,8 +139,14 @@ function messageFor(row) {
 
 async function syncOne(env, discord, row) {
   if (!row.alive) {
+    // deleted in game: its post and any reminder go too
     if (row.message_id) await discord.remove(row.message_id);
-    await env.DB.prepare("UPDATE events SET message_id = NULL, posted_hash = NULL WHERE id = ?").bind(row.id).run();
+    const rem = await env.DB.prepare("SELECT message_id FROM reminders WHERE event_id = ?").bind(row.id).first();
+    if (rem && rem.message_id) await discord.remove(rem.message_id);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE events SET message_id = NULL, posted_hash = NULL WHERE id = ?").bind(row.id),
+      env.DB.prepare("DELETE FROM reminders WHERE event_id = ?").bind(row.id),
+    ]);
     return;
   }
   const msg = messageFor(row);
@@ -172,8 +185,11 @@ async function scheduled(env) {
   const soon = (await env.DB.prepare("SELECT * FROM events WHERE alive = 1 AND reminded = 0 AND at > ? AND at <= ?").bind(t, t + REMIND_BEFORE).all()).results;
   for (const row of soon) {
     try {
-      await discord.post(reminderMessage(JSON.parse(row.data)));
-      await env.DB.prepare("UPDATE events SET reminded = 1 WHERE id = ?").bind(row.id).run();
+      const posted = await discord.post(reminderMessage(JSON.parse(row.data)));
+      await env.DB.batch([
+        env.DB.prepare("UPDATE events SET reminded = 1 WHERE id = ?").bind(row.id),
+        env.DB.prepare("INSERT OR REPLACE INTO reminders (event_id, message_id) VALUES (?, ?)").bind(row.id, posted.id || ""),
+      ]);
     } catch (e) { console.error(e); }
   }
   // anything whose message is out of date: ended events, earlier failures
@@ -184,6 +200,7 @@ async function scheduled(env) {
   await env.DB.batch([
     env.DB.prepare("DELETE FROM copies WHERE event_id IN (SELECT id FROM events WHERE at < ?)").bind(cutoff),
     env.DB.prepare("DELETE FROM removals WHERE event_id IN (SELECT id FROM events WHERE at < ?)").bind(cutoff),
+    env.DB.prepare("DELETE FROM reminders WHERE event_id IN (SELECT id FROM events WHERE at < ?)").bind(cutoff),
     env.DB.prepare("DELETE FROM events WHERE at < ?").bind(cutoff),
   ]);
 }

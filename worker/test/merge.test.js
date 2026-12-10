@@ -23,9 +23,14 @@ test("sign-ups come from the freshest snapshot, plus newer ones elsewhere", () =
   assert.deepEqual(Object.keys(mergeEvent([a, d]).signups).sort(), ["g1", "g4"]);
 });
 
-test("a removal newer than every copy deletes the event", () => {
+test("a list without the event, newer than every copy, deletes it", () => {
   assert.equal(mergeEvent([{ snap: 500, ev: ev() }], [600]), null);
   assert.ok(mergeEvent([{ snap: 700, ev: ev() }], [600]));
+});
+
+test("a list saved right after an event was made doesn't delete it (that source may not have heard of it yet)", () => {
+  assert.ok(mergeEvent([{ snap: 500, ev: ev({ t: 480 }) }], [550]));       // 70s after the last edit
+  assert.equal(mergeEvent([{ snap: 500, ev: ev({ t: 480 }) }], [700]), null);
 });
 
 test("roster follows rosterT", () => {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5
+- **Deleted events now leave Discord whichever way the update comes.** Before, a deletion only counted if the same source (a Scribe or a /muster sync paste) that first sent the event later sent its list without it, so an event that arrived by paste outlived its deletion when the next update came from a Scribe, and its 15-minute reminder still went out. Now any newer full list without the event deletes it (if it's at least 2 minutes newer than the event's last edit).
+- Reminders are deleted along with their event.
+
 ## 0.1.4
 - Scribe 0.1.3: fixed its window not taking typing on Windows (keys went to File Explorer, and Enter opened another copy). The Scribe is an ordinary console program again; running hidden uses a separate windowless copy, ruin-scribe-hidden.exe, that install writes beside it.
 
