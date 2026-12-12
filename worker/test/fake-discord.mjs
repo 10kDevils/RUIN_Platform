@@ -20,9 +20,9 @@ http.createServer((req, res) => {
     if (!m) return send(404, { message: "Unknown" });
     const msg = body ? JSON.parse(body) : null;
     console.log(req.method, req.url, msg?.embeds?.[0]?.title || msg?.content || "");
-    if (req.method === "POST") { const id = String(next++); messages.set(id, msg); return send(200, { id }); }
+    if (req.method === "POST") { const id = String(next++); messages.set(id, { ...msg, channel: m[1] }); return send(200, { id }); }
     if (!messages.has(m[2])) return send(404, { message: "Unknown Message" });
-    if (req.method === "PATCH") { messages.set(m[2], msg); return send(200, { id: m[2] }); }
+    if (req.method === "PATCH") { messages.set(m[2], { ...msg, channel: m[1] }); return send(200, { id: m[2] }); }
     if (req.method === "DELETE") { messages.delete(m[2]); return send(204); }
     send(405, {});
   });

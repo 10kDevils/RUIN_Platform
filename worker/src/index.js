@@ -11,8 +11,9 @@ import { mergeEvent, cleanEvent, KEEP_AFTER } from "./merge.js";
 import { Discord, eventMessage, reminderMessage } from "./discord.js";
 import { SCHEMA } from "./schema.js";
 import { interactions, registerCommands } from "./interactions.js";
+import { applyRosters, syncRosters } from "./rosters.js";
 
-const VERSION = "0.1.4";
+const VERSION = "0.1.6";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 
@@ -56,7 +57,14 @@ async function ingest(req, env) {
   if (!Array.isArray(body.events) || body.events.length > MAX_EVENTS) return json({ error: "events must be a list" }, 400);
   const r = await applySnapshot(env, scribe, snap, body.events);
   if (r.ignored) return json({ ok: true, ignored: r.ignored });
-  return json({ ok: true, events: r.events, dropped: r.dropped, changed: r.changed, discordErrors: r.discordErrors });
+  let rosters = 0, rosterError;
+  if (Array.isArray(body.rosters)) {
+    rosters = body.rosters.length;
+    try {
+      if (await applyRosters(env, body.rosters)) await syncRosters(env);
+    } catch (e) { console.error(e); rosterError = String(e); }
+  }
+  return json({ ok: true, events: r.events, dropped: r.dropped, changed: r.changed, discordErrors: r.discordErrors + (rosterError ? 1 : 0), rosters });
 }
 
 // One source's full list of upcoming events, from a Scribe upload or a
@@ -195,6 +203,8 @@ async function scheduled(env) {
   // anything whose message is out of date: ended events, earlier failures
   const live = (await env.DB.prepare("SELECT * FROM events WHERE alive = 1 AND at > ?").bind(t - KEEP_AFTER - 86400).all()).results;
   for (const row of live) { try { await syncOne(env, discord, row); } catch (e) { console.error(e); } }
+  // roster posts: retry anything that failed, drop guilds gone quiet
+  try { await syncRosters(env); } catch (e) { console.error(e); }
   // forget old events entirely after 30 days (their Discord messages stay)
   const cutoff = t - 30 * 86400;
   await env.DB.batch([
@@ -254,7 +264,7 @@ export default {
     try {
       if (path === "/health") {
         const cmd = await env.DB.prepare("SELECT v FROM settings WHERE k = 'commands_v'").first();
-        return json({ ok: true, version: VERSION, discord: new Discord(env).ready, commands: Boolean(cmd), interactions: Boolean(env.DISCORD_PUBLIC_KEY) });
+        return json({ ok: true, version: VERSION, discord: new Discord(env).ready, commands: Boolean(cmd), interactions: Boolean(env.DISCORD_PUBLIC_KEY), rosters: Boolean(env.ROSTER_CHANNEL_ID) });
       }
       if (path === "/ingest" && req.method === "POST") return await ingest(req, env);
       if (path === "/interactions" && req.method === "POST") return await interactions(req, env, ctx, applySnapshot);

@@ -1,6 +1,6 @@
 # RUIN Platform
 
-Takes RUIN data out of the game, for org members only. It does one thing so far: **RUIN Muster events show up in Discord.** Each event gets its own post with the time in every reader's local time, role counts against what's needed, who signed up, the roster and soft reserves. The post updates as people sign up in game. A reminder goes out 15 minutes before the start, and the post greys out once the event ends. Deleting an event in game deletes its post.
+Takes RUIN data out of the game, for org members only. It does two things: **RUIN Muster events show up in Discord**, and **every guild's roster** (name, class, level, last online) is kept up to date in a roster channel. Each event gets its own post with the time in every reader's local time, role counts against what's needed, who signed up, the roster and soft reserves. The post updates as people sign up in game. A reminder goes out 15 minutes before the start, and the post greys out once the event ends. Deleting an event in game deletes its post.
 
 ```
  WoW (RUIN Muster) ──saves on logout or /reload──▶ RUIN_Muster.lua

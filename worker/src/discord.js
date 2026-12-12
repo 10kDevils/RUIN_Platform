@@ -3,7 +3,7 @@
 const KIND_COLOR = { Raid: 0xe6b862, Dungeon: 0x54b7d9, PvP: 0xc0392b, Leveling: 0x5fbf6a, Social: 0x9b7fd1 };
 const ROLE = { T: "Tank", H: "Healer", D: "DPS" };
 const ROLE_ICON = { T: "🛡️", H: "✚", D: "⚔️" };
-const CLASS = {
+export const CLASS = {
   WARRIOR: "Warrior", PALADIN: "Paladin", HUNTER: "Hunter", ROGUE: "Rogue", PRIEST: "Priest",
   SHAMAN: "Shaman", MAGE: "Mage", WARLOCK: "Warlock", DRUID: "Druid", DEATHKNIGHT: "Death Knight",
 };
@@ -76,10 +76,10 @@ export function reminderMessage(ev) {
 }
 
 export class Discord {
-  constructor(env) {
+  constructor(env, channel) {
     this.base = env.DISCORD_API || "https://discord.com/api/v10";
     this.token = env.DISCORD_BOT_TOKEN;
-    this.channel = env.EVENTS_CHANNEL_ID;
+    this.channel = channel === undefined ? env.EVENTS_CHANNEL_ID : channel;
   }
   get ready() { return Boolean(this.token && this.channel); }
 

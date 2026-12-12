@@ -111,3 +111,31 @@ func TestMarkWindowlessOnRealBuild(t *testing.T) {
 		t.Fatal("accepted a non-program")
 	}
 }
+
+func TestReadRosters(t *testing.T) {
+	sample := "testdata/RUIN_Core.lua" // made by the RUIN suite's test game (tests/run_roster.lua)
+	rs, err := readRosters(sample)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]guildRoster{}
+	for _, r := range rs {
+		got[r.Guild] = r
+	}
+	own, other := got["Ashen Order"], got["Briar Fang"]
+	if len(own.Members) != 2 || len(other.Members) != 2 || own.T == 0 || other.T == 0 {
+		t.Fatalf("rosters: %+v", rs)
+	}
+	found := false
+	for _, m := range own.Members {
+		if m.Name == "Olga Oak" && m.Class == "WARRIOR" && m.Level == 42 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("own guild members: %+v", own.Members)
+	}
+	if missing, _ := readRosters("/nonexistent/RUIN_Core.lua"); missing != nil {
+		t.Fatal("a missing file should mean no rosters")
+	}
+}

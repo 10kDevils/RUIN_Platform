@@ -7,5 +7,6 @@ export const SCHEMA = [
   "CREATE INDEX IF NOT EXISTS events_at ON events (at)",
   "CREATE INDEX IF NOT EXISTS copies_event ON copies (event_id)",
   "CREATE TABLE IF NOT EXISTS settings ( k TEXT PRIMARY KEY, v TEXT )",
-  "CREATE TABLE IF NOT EXISTS reminders ( event_id TEXT PRIMARY KEY, message_id TEXT )"
+  "CREATE TABLE IF NOT EXISTS reminders ( event_id TEXT PRIMARY KEY, message_id TEXT )",
+  "CREATE TABLE IF NOT EXISTS rosters ( guild TEXT PRIMARY KEY, t INTEGER NOT NULL, data TEXT NOT NULL, updated INTEGER NOT NULL )"
 ];

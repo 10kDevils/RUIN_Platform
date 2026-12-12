@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.6
+- **Guild rosters in Discord.** RUIN Herald keeps one post per guild in the roster channel (ROSTER_CHANNEL_ID): every member's full name, class, level and when they were last online (or online), most recently online first. Posts are edited in place as rosters change; a big guild spans several posts, and if the guilds or the number of posts change they're reposted in order. A guild not heard from in 14 days is dropped.
+- Scribe 0.1.4 reads the rosters RUIN Core saves (RUIN_Core.lua, next to RUIN_Muster.lua) and sends them with each upload. Needs the RUIN Core that saves your own guild's roster at logout.
+- /health shows whether the roster channel is set.
+
 ## 0.1.5
 - **Deleted events now leave Discord whichever way the update comes.** Before, a deletion only counted if the same source (a Scribe or a /muster sync paste) that first sent the event later sent its list without it, so an event that arrived by paste outlived its deletion when the next update came from a Scribe, and its 15-minute reminder still went out. Now any newer full list without the event deletes it (if it's at least 2 minutes newer than the event's last edit).
 - Reminders are deleted along with their event.

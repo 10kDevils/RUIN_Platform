@@ -26,11 +26,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
 
-const version = "0.1.3"
+const version = "0.1.4"
 
 // WoW names a saved file after the addon (RUIN_Muster), not the variable in it (RUIN_MusterDB).
 const svName = "RUIN_Muster.lua"
@@ -185,10 +186,129 @@ func readEvents(path string) ([]any, error) {
 	return events, nil
 }
 
+// Rosters: RUIN Core keeps every other guild's roster (RUIN_DB.orgRosters)
+// and saves your own guild's at logout or reload (RUIN_DB.ownRoster), in
+// RUIN_Core.lua beside RUIN_Muster.lua.
+const coreName = "RUIN_Core.lua"
+
+type rosterMember struct {
+	Name   string `json:"n"`
+	Level  int    `json:"l"`
+	Class  string `json:"c"`
+	Online bool   `json:"on"`
+	Hours  *int   `json:"h,omitempty"` // hours since last online, when offline
+}
+
+type guildRoster struct {
+	Guild   string         `json:"guild"`
+	T       int64          `json:"t"`
+	Members []rosterMember `json:"members"`
+}
+
+func num(v any) (int, bool) {
+	f, ok := v.(float64)
+	return int(f), ok
+}
+
+func readRosters(path string) ([]guildRoster, error) {
+	src, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	vars, err := ParseSavedVariables(src)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
+	}
+	db, _ := vars["RUIN_DB"].(map[string]any)
+	if db == nil {
+		return nil, nil
+	}
+	var out []guildRoster
+	if or, ok := db["orgRosters"].(map[string]any); ok {
+		guilds, _ := or["guilds"].(map[string]any)
+		for name, g := range guilds {
+			gm, _ := g.(map[string]any)
+			t, _ := num(gm["t"])
+			r := guildRoster{Guild: name, T: int64(t)}
+			for _, m := range asList(gm["members"]) {
+				mm, _ := m.(map[string]any)
+				n, _ := mm["name"].(string)
+				if n == "" {
+					continue
+				}
+				lv, _ := num(mm["level"])
+				c, _ := mm["class"].(string)
+				on, _ := mm["online"].(bool)
+				rm := rosterMember{Name: n, Level: lv, Class: c, Online: on}
+				if h, ok := num(mm["hours"]); ok && !on {
+					rm.Hours = &h
+				}
+				r.Members = append(r.Members, rm)
+			}
+			out = append(out, r)
+		}
+	}
+	if own, ok := db["ownRoster"].(map[string]any); ok {
+		name, _ := own["guild"].(string)
+		t, _ := num(own["t"])
+		if name != "" {
+			r := guildRoster{Guild: name, T: int64(t)}
+			for _, l := range asList(own["lines"]) {
+				line, _ := l.(string)
+				// name, level, class, zone, rank, note, state (0 offline), hours offline
+				f := strings.Split(line, "\t")
+				if len(f) < 7 || f[0] == "" {
+					continue
+				}
+				lv, _ := strconv.Atoi(f[1])
+				rm := rosterMember{Name: f[0], Level: lv, Class: f[2], Online: f[6] != "0" && f[6] != ""}
+				if len(f) >= 8 && !rm.Online {
+					if h, err := strconv.Atoi(f[7]); err == nil {
+						rm.Hours = &h
+					}
+				}
+				r.Members = append(r.Members, rm)
+			}
+			// your own guild, if also in the shared list, comes from here: it's fresher
+			kept := out[:0]
+			for _, g := range out {
+				if g.Guild != name {
+					kept = append(kept, g)
+				}
+			}
+			out = append(kept, r)
+		}
+	}
+	return out, nil
+}
+
+func asList(v any) []any {
+	switch x := v.(type) {
+	case []any:
+		return x
+	case map[string]any:
+		keys := make([]string, 0, len(x))
+		for k := range x {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		out := make([]any, 0, len(x))
+		for _, k := range keys {
+			out = append(out, x[k])
+		}
+		return out
+	}
+	return nil
+}
+
 type uploadResult struct {
 	OK      bool   `json:"ok"`
 	Events  int    `json:"events"`
 	Changed int    `json:"changed"`
+	Rosters int    `json:"rosters"`
 	Ignored string `json:"ignored"`
 	Error   string `json:"error"`
 }
@@ -198,7 +318,16 @@ func upload(c *Config, path string, mtime time.Time) (*uploadResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	body, _ := json.Marshal(map[string]any{"scribe": version, "snap": mtime.Unix(), "events": events})
+	rosters, err := readRosters(filepath.Join(filepath.Dir(path), coreName))
+	if err != nil {
+		logf("Couldn't read rosters (%v); sending events only.", err)
+		rosters = nil
+	}
+	payload := map[string]any{"scribe": version, "snap": mtime.Unix(), "events": events}
+	if rosters != nil {
+		payload["rosters"] = rosters
+	}
+	body, _ := json.Marshal(payload)
 	req, _ := http.NewRequest("POST", strings.TrimRight(c.Server, "/")+"/ingest", bytes.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+c.Token)
 	req.Header.Set("Content-Type", "application/json")
@@ -232,7 +361,7 @@ func syncNow(c *Config) (time.Time, error) {
 	if r.Ignored != "" {
 		logf("Already up to date (%s).", r.Ignored)
 	} else {
-		logf("Uploaded %d events from %s (%d changed).", r.Events, shortPath(path), r.Changed)
+		logf("Uploaded %d events and %d guild rosters from %s (%d changed).", r.Events, r.Rosters, shortPath(path), r.Changed)
 	}
 	setState(func(s *statusInfo) {
 		s.LastUpload = time.Now().Format("Jan 2 15:04")

@@ -56,3 +56,11 @@ CREATE TABLE IF NOT EXISTS reminders (
   event_id    TEXT PRIMARY KEY,
   message_id  TEXT
 );
+
+-- The newest roster of each guild in the org (from Scribe uploads).
+CREATE TABLE IF NOT EXISTS rosters (
+  guild       TEXT PRIMARY KEY,
+  t           INTEGER NOT NULL,          -- when the roster was taken, epoch seconds
+  data        TEXT NOT NULL,             -- the roster as JSON
+  updated     INTEGER NOT NULL
+);
