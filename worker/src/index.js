@@ -11,10 +11,10 @@ import { mergeEvent, cleanEvent, KEEP_AFTER } from "./merge.js";
 import { Discord, eventMessage, reminderMessage } from "./discord.js";
 import { SCHEMA } from "./schema.js";
 import { interactions, registerCommands } from "./interactions.js";
-import { applyRosters, syncRosters } from "./rosters.js";
+import { applyRosters, syncRosters, fullNames } from "./rosters.js";
 import { applyLinkClaims, withDiscord, discordRowsFor, inbox } from "./signups.js";
 
-const VERSION = "0.1.8";
+const VERSION = "0.1.9";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 
@@ -156,7 +156,7 @@ async function remerge(env, ids) {
 // Discord mirror
 // ---------------------------------------------------------------------------
 async function messageFor(env, row) {
-  const ev = withDiscord(JSON.parse(row.data), await discordRowsFor(env, row.id));
+  const ev = await fullNames(env, withDiscord(JSON.parse(row.data), await discordRowsFor(env, row.id)));
   return eventMessage(ev, { ended: now() >= row.at + KEEP_AFTER });
 }
 
@@ -208,7 +208,7 @@ async function scheduled(env) {
   const soon = (await env.DB.prepare("SELECT * FROM events WHERE alive = 1 AND reminded = 0 AND at > ? AND at <= ?").bind(t, t + REMIND_BEFORE).all()).results;
   for (const row of soon) {
     try {
-      const posted = await discord.post(reminderMessage(JSON.parse(row.data)));
+      const posted = await discord.post(reminderMessage(await fullNames(env, withDiscord(JSON.parse(row.data), await discordRowsFor(env, row.id)))));
       await env.DB.batch([
         env.DB.prepare("UPDATE events SET reminded = 1 WHERE id = ?").bind(row.id),
         env.DB.prepare("INSERT OR REPLACE INTO reminders (event_id, message_id) VALUES (?, ?)").bind(row.id, posted.id || ""),

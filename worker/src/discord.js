@@ -19,6 +19,8 @@ export function plain(text) {
     .replace(/@/g, "@​");
 }
 const short = (n) => plain(String(n || "?").split("-")[0]);
+// a sign-up's name: the whole name from the guild roster when known
+const who = (s) => short(s.fn || s.n);
 
 export function eventMessage(ev, { ended = false } = {}) {
   const signups = Object.values(ev.signups || {});
@@ -36,7 +38,7 @@ export function eventMessage(ev, { ended = false } = {}) {
   const fields = ["T", "H", "D"].map((r, i) => {
     const people = signups.filter((s) => s.role === r).sort((a, b) => (a.t || 0) - (b.t || 0));
     const head = need[i] ? `${have[r]}/${need[i]}` : `${have[r]}`;
-    const names = people.slice(0, 25).map((s) => `${short(s.n)}${s.c ? ` *${CLASS[s.c] || plain(s.c)}*` : ""}${s.via === "discord" ? " 💬" : ""}`);
+    const names = people.slice(0, 25).map((s) => `${who(s)}${s.c ? ` *${CLASS[s.c] || plain(s.c)}*` : ""}${s.via === "discord" ? " 💬" : ""}`);
     if (people.length > 25) names.push(`…and ${people.length - 25} more`);
     return { name: `${ROLE_ICON[r]} ${ROLE[r]} ${head}`, value: names.join("\n") || "—", inline: true };
   });
@@ -45,14 +47,14 @@ export function eventMessage(ev, { ended = false } = {}) {
     const groups = {};
     for (const [guid, g] of Object.entries(ev.roster)) {
       const s = ev.signups[guid];
-      if (s) (groups[g] = groups[g] || []).push(short(s.n));
+      if (s) (groups[g] = groups[g] || []).push(who(s));
     }
     const keys = Object.keys(groups).map(Number).sort((a, b) => (a || 99) - (b || 99));
     const text = keys.map((g) => `**${g === 0 ? "Bench" : "Group " + g}:** ${groups[g].join(", ")}`).join("\n");
     if (text) fields.push({ name: "Roster", value: text.slice(0, 1024), inline: false });
   }
 
-  const reserves = signups.filter((s) => s.sr).map((s) => `${short(s.n)}: ${plain(s.sr)}`);
+  const reserves = signups.filter((s) => s.sr).map((s) => `${who(s)}: ${plain(s.sr)}`);
   if (reserves.length) fields.push({ name: "Soft reserves", value: reserves.join("\n").slice(0, 1024), inline: false });
 
   return {
@@ -61,7 +63,7 @@ export function eventMessage(ev, { ended = false } = {}) {
       description: lines.join("\n").slice(0, 4000),
       color: ended ? 0x4a5568 : KIND_COLOR[ev.kind] || 0xe6b862,
       fields,
-      footer: { text: `Posted by ${short(ev.by)}${ev.gu ? ` <${ev.gu}>` : ""} · sign up below or in game: /muster${signups.some((x) => x.via === "discord") ? " · 💬 signed up in Discord" : ""}` },
+      footer: { text: `Posted by ${short(ev.byFull || ev.by)}${ev.gu ? ` <${ev.gu}>` : ""} · sign up below or in game: /muster${signups.some((x) => x.via === "discord") ? " · 💬 signed up in Discord" : ""}` },
     }],
     components: ended ? [] : [{ type: 1, components: [
       { type: 2, style: 2, label: "Tank", emoji: { name: "🛡️" }, custom_id: `su:${ev.id}:T` },
@@ -74,7 +76,7 @@ export function eventMessage(ev, { ended = false } = {}) {
 }
 
 export function reminderMessage(ev) {
-  const names = Object.values(ev.signups || {}).map((s) => short(s.n));
+  const names = Object.values(ev.signups || {}).map((s) => who(s));
   return {
     content: `⏰ **${plain(ev.title)}** starts <t:${ev.at}:R>.` + (names.length ? `\nSigned up: ${names.join(", ")}` : ""),
     allowed_mentions: { parse: [] },

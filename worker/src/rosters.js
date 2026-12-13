@@ -158,3 +158,35 @@ export async function syncRosters(env) {
     await env.DB.prepare("INSERT OR REPLACE INTO settings (k, v) VALUES ('roster_layout', ?)").bind(JSON.stringify(list)).run();
   }
 }
+
+// Full character names from the guild rosters. Muster saves a sign-up with
+// the name the game gave at that moment, which on WoW Forever is only the
+// first word ("Asterion") until RUIN has read the guild roster; the roster
+// has the whole name ("Asterion Sumarr"). Adds fn to sign-ups (and byFull to
+// the event) when exactly one member of that guild matches.
+const bare = (n) => String(n || "").split("-")[0].trim();
+export async function fullNames(env, ev) {
+  const signups = Object.values(ev.signups || {});
+  const guilds = [...new Set([ev.gu, ...signups.map((s) => s.gu)].filter((g) => typeof g === "string" && g))];
+  if (!guilds.length) return ev;
+  const rows = (await env.DB.prepare(`SELECT guild, data FROM rosters WHERE guild IN (${guilds.map(() => "?").join(",")})`).bind(...guilds).all()).results;
+  const names = {};
+  for (const r of rows) {
+    try { names[r.guild] = JSON.parse(r.data).members.map((m) => bare(m.n)); } catch { /* skip */ }
+  }
+  const full = (n, gu) => {
+    const short = bare(n);
+    if (!short || !names[gu]) return null;
+    const lower = short.toLowerCase();
+    const hits = names[gu].filter((m) => m.toLowerCase() === lower || m.toLowerCase().startsWith(lower + " "));
+    return hits.length === 1 && hits[0] !== short ? hits[0] : null;
+  };
+  const out = { ...ev, signups: {} };
+  for (const [g, s] of Object.entries(ev.signups || {})) {
+    const fn = s && full(s.n, s.gu);
+    out.signups[g] = fn ? { ...s, fn } : s;
+  }
+  const byFull = full(ev.by, ev.gu);
+  if (byFull) out.byFull = byFull;
+  return out;
+}

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.9
+- **Whole names on event posts and reminders.** Muster saves a sign-up with the name the game gives at that moment, which on WoW Forever is only the first word until RUIN has read the guild roster ("Asterion"). RUIN Herald now fills in the whole name from the guild rosters ("Asterion Sumarr") when exactly one member of that guild matches, for sign-ups, rosters, reserves, reminders and "Posted by".
+
 ## 0.1.8
 - SIGNUP_ROLE can name several roles, comma-separated. The RUIN TEST SERVER uses "Citizen, Test Server Role", so its Test Server Role can use the sign-up buttons and /link-character.
 
