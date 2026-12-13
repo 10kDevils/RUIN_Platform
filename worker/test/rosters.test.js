@@ -63,27 +63,31 @@ import { fullNames } from "../src/rosters.js";
 import { eventMessage } from "../src/discord.js";
 
 function fakeDB(rosters) {
-  return { prepare: () => ({ bind: (...guilds) => ({ all: async () => ({ results: rosters.filter((r) => guilds.includes(r.guild)).map((r) => ({ guild: r.guild, data: JSON.stringify(r) })) }) }) }) };
+  const rows = rosters.map((r) => ({ guild: r.guild, data: JSON.stringify(r) }));
+  return { prepare: () => ({ all: async () => ({ results: rows }), bind: () => ({ all: async () => ({ results: rows }) }) }) };
 }
 
-test("sign-ups saved with only a first name show the whole name from the guild roster", async () => {
+test("whole names by character ID, in any guild of the org; first names only for rosters without IDs", async () => {
   const env = { DB: fakeDB([
-    { guild: "RUINOUS", t: T, members: [{ n: "Asterion Sumarr" }, { n: "Abbey Normal" }, { n: "Abbey Road" }, { n: "Hoodlum Live-Forever" }] },
+    { guild: "RUINOUS", t: T, members: [{ n: "Asterion Sumarr", g: "Player-6926-000512FC" }, { n: "Abbey Normal", g: "Player-6926-0000AB01" }, { n: "Abbey Road", g: "Player-6926-0000AB02" }] },
+    { guild: "Briar Fang", t: T, members: [{ n: "Sovereign Lightbrínger-Realm", g: "Player-6926-0000CAFE" }] },
+    { guild: "Old Guild", t: T, members: [{ n: "Hoodlum Live" }, { n: "Jack Anarch" }, { n: "Jack Sparrow" }] },
   ]) };
-  const ev = { id: "e", title: "Test", kind: "Raid", at: T + 9000, by: "Asterion", gu: "RUINOUS", signups: {
-    a: { n: "Asterion", gu: "RUINOUS", c: "PRIEST", role: "D", t: 1 },
-    b: { n: "Abbey", gu: "RUINOUS", c: "PRIEST", role: "D", t: 2 },
-    h: { n: "Hoodlum", gu: "RUINOUS", c: "ROGUE", role: "D", t: 3 },
-    s: { n: "Sovereign Lightbrínger", gu: "OTHER", c: "PALADIN", role: "T", t: 4 },
+  const ev = { id: "e", title: "Test", kind: "Raid", at: T + 9000, by: "Asterion", bg: "Player-6926-000512FC", gu: "RUINOUS", signups: {
+    "Player-6926-0000AB02": { n: "Abbey", gu: "RUINOUS", c: "PRIEST", role: "D", t: 2 },
+    "Player-6926-0000CAFE": { n: "Sovereign", gu: "SOMEWHERE ELSE", c: "PALADIN", role: "T", t: 4 },
+    "Player-6926-00000001": { n: "Hoodlum", gu: "Old Guild", c: "ROGUE", role: "D", t: 3 },
+    "Player-6926-00000002": { n: "Jack", gu: "Old Guild", c: "ROGUE", role: "D", t: 5 },
+    "Player-6926-00000003": { n: "Nobody", gu: "Nowhere", c: "MAGE", role: "D", t: 6 },
   } };
   const out = await fullNames(env, ev);
-  assert.equal(out.signups.a.fn, "Asterion Sumarr");
-  assert.equal(out.signups.b.fn, undefined, "two Abbeys in the guild: left as it is");
-  assert.equal(out.signups.h.fn, "Hoodlum Live", "the realm is left off");
-  assert.equal(out.signups.s.fn, undefined);
-  assert.equal(out.byFull, "Asterion Sumarr");
+  assert.equal(out.signups["Player-6926-0000AB02"].fn, "Abbey Road", "two Abbeys: the ID says which");
+  assert.equal(out.signups["Player-6926-0000CAFE"].fn, "Sovereign Lightbrínger", "found by ID in another guild's roster, realm left off");
+  assert.equal(out.signups["Player-6926-00000001"].fn, "Hoodlum Live", "older roster without IDs: by first name");
+  assert.equal(out.signups["Player-6926-00000002"].fn, undefined, "two Jacks and no IDs: left as it is");
+  assert.equal(out.signups["Player-6926-00000003"].fn, undefined);
+  assert.equal(out.byFull, "Asterion Sumarr", "the poster by their ID");
   const msg = eventMessage(out);
-  assert.match(msg.embeds[0].fields[2].value, /Asterion Sumarr \*Priest\*/);
-  assert.match(msg.embeds[0].fields[2].value, /Hoodlum Live \*Rogue\*/);
+  assert.match(msg.embeds[0].fields[2].value, /Abbey Road \*Priest\*/);
   assert.match(msg.embeds[0].footer.text, /^Posted by Asterion Sumarr <RUINOUS>/);
 });

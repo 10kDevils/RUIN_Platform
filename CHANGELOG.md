@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.10
+
+- **Character IDs, org-wide.** Rosters from every guild in the org now carry each member's character ID (RUIN Core), the Scribe passes them on (Scribe 0.1.6), and events carry their poster's ID (Muster 0.9.11). Herald shows whole names by exact ID match in any guild's roster, so two members with the same first name, or a member signed up under another guild, come out right. Guilds still on an older RUIN fall back to the first-name match until they update.
+
 ## 0.1.9
 - **Whole names on event posts and reminders.** Muster saves a sign-up with the name the game gives at that moment, which on WoW Forever is only the first word until RUIN has read the guild roster ("Asterion"). RUIN Herald now fills in the whole name from the guild rosters ("Asterion Sumarr") when exactly one member of that guild matches, for sign-ups, rosters, reserves, reminders and "Posted by".
 

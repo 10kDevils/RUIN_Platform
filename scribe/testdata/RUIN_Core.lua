@@ -7,6 +7,7 @@ RUIN_DB = {
 				["members"] = {
 					[1] = {
 						["class"] = "MAGE",
+						["guid"] = "Player-1-00000002",
 						["level"] = 58,
 						["name"] = "Cara Cole",
 						["note"] = "",
@@ -17,6 +18,7 @@ RUIN_DB = {
 					},
 					[2] = {
 						["class"] = "ROGUE",
+						["guid"] = "Player-1-00000004",
 						["level"] = 12,
 						["name"] = "Eve Ember",
 						["note"] = "",
@@ -38,7 +40,7 @@ RUIN_DB = {
 					[8] = "",
 					[9] = "",
 				},
-				["t"] = 1797114214,
+				["t"] = 1797201835,
 			},
 		},
 		["org"] = "RUIN",
@@ -46,11 +48,11 @@ RUIN_DB = {
 	["ownRoster"] = {
 		["guild"] = "Ashen Order",
 		["lines"] = {
-			[1] = "Alice Ash	60	PRIEST	Zone	0		1	",
-			[2] = "Olga Oak	42	WARRIOR	Zone	1		1	",
+			[1] = "Alice Ash	60	PRIEST	Zone	0		1		Player-1-00000001",
+			[2] = "Olga Oak	42	WARRIOR	Zone	1		1		Player-1-00000005",
 		},
 		["org"] = "RUIN",
-		["t"] = 1797114471,
+		["t"] = 1797202092,
 	},
 	["settings"] = {
 		["clock"] = "24",

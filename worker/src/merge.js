@@ -61,6 +61,7 @@ export function cleanEvent(e) {
     id: e.id.slice(0, 48), title: e.title.slice(0, 40), kind: str(e.kind, 16) || "Raid",
     at: Math.floor(e.at), t: num(e.t) || 0, by: str(e.by, 48), gu: str(e.gu, 48), desc: str(e.desc, 120) || "",
     size: num(e.size), weekly: e.weekly ? true : undefined,
+    bg: typeof e.bg === "string" && /^Player-\d+-[0-9A-Fa-f]+$/.test(e.bg) ? e.bg.slice(0, 32) : undefined,
   };
   if (Array.isArray(e.need)) out.need = e.need.slice(0, 3).map((n) => num(n) || 0);
   if (e.rally && typeof e.rally === "object") out.rally = { zone: str(e.rally.zone, 40) || "" };

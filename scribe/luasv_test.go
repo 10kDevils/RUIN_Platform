@@ -129,8 +129,13 @@ func TestReadRosters(t *testing.T) {
 	}
 	found := false
 	for _, m := range own.Members {
-		if m.Name == "Olga Oak" && m.Class == "WARRIOR" && m.Level == 42 {
+		if m.Name == "Olga Oak" && m.Class == "WARRIOR" && m.Level == 42 && m.GUID == "Player-1-00000005" {
 			found = true
+		}
+	}
+	for _, m := range other.Members {
+		if m.GUID == "" {
+			t.Fatalf("another guild's member without an ID: %+v", m)
 		}
 	}
 	if !found {

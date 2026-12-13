@@ -31,7 +31,7 @@ import (
 	"time"
 )
 
-const version = "0.1.5"
+const version = "0.1.6"
 
 // WoW names a saved file after the addon (RUIN_Muster), not the variable in it (RUIN_MusterDB).
 const svName = "RUIN_Muster.lua"
@@ -197,6 +197,14 @@ type rosterMember struct {
 	Class  string `json:"c"`
 	Online bool   `json:"on"`
 	Hours  *int   `json:"h,omitempty"` // hours since last online, when offline
+	GUID   string `json:"g,omitempty"` // character ID (rosters from RUIN versions that share them)
+}
+
+func validGUID(g string) string {
+	if len(g) > 7 && len(g) <= 32 && strings.HasPrefix(g, "Player-") {
+		return g
+	}
+	return ""
 }
 
 type guildRoster struct {
@@ -242,7 +250,8 @@ func readRosters(path string) ([]guildRoster, error) {
 				lv, _ := num(mm["level"])
 				c, _ := mm["class"].(string)
 				on, _ := mm["online"].(bool)
-				rm := rosterMember{Name: n, Level: lv, Class: c, Online: on}
+				g, _ := mm["guid"].(string)
+				rm := rosterMember{Name: n, Level: lv, Class: c, Online: on, GUID: validGUID(g)}
 				if h, ok := num(mm["hours"]); ok && !on {
 					rm.Hours = &h
 				}
@@ -258,7 +267,7 @@ func readRosters(path string) ([]guildRoster, error) {
 			r := guildRoster{Guild: name, T: int64(t)}
 			for _, l := range asList(own["lines"]) {
 				line, _ := l.(string)
-				// name, level, class, zone, rank, note, state (0 offline), hours offline
+				// name, level, class, zone, rank, note, state (0 offline), hours offline, character ID
 				f := strings.Split(line, "\t")
 				if len(f) < 7 || f[0] == "" {
 					continue
@@ -269,6 +278,9 @@ func readRosters(path string) ([]guildRoster, error) {
 					if h, err := strconv.Atoi(f[7]); err == nil {
 						rm.Hours = &h
 					}
+				}
+				if len(f) >= 9 {
+					rm.GUID = validGUID(f[8])
 				}
 				r.Members = append(r.Members, rm)
 			}

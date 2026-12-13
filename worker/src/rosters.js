@@ -28,6 +28,7 @@ export function cleanRoster(r) {
       c: typeof m.c === "string" && /^[A-Z_]{3,16}$/.test(m.c) ? m.c : "",
       on: m.on === true,
       h: Number.isFinite(hours) && hours >= 0 ? hours : null,
+      g: typeof m.g === "string" && /^Player-\d+-[0-9A-Fa-f]+$/.test(m.g) ? m.g.slice(0, 32) : undefined,
     });
   }
   return { guild: r.guild.trim().slice(0, 48), t, members };
@@ -159,34 +160,42 @@ export async function syncRosters(env) {
   }
 }
 
-// Full character names from the guild rosters. Muster saves a sign-up with
-// the name the game gave at that moment, which on WoW Forever is only the
-// first word ("Asterion") until RUIN has read the guild roster; the roster
-// has the whole name ("Asterion Sumarr"). Adds fn to sign-ups (and byFull to
-// the event) when exactly one member of that guild matches.
+// Whole character names from the org's guild rosters. Muster saves a
+// sign-up with the name the game gave at that moment, which on WoW Forever is
+// only the first word ("Asterion") until RUIN has read the guild roster. The
+// rosters carry every member's whole name and character ID, org-wide, so:
+//   1. by character ID: sign-ups are keyed by it, events carry the poster's
+//      (bg): an exact match in any guild of the org;
+//   2. only for rosters from older RUIN versions (no IDs): by first name
+//      within the member's guild, and only when exactly one member matches.
 const bare = (n) => String(n || "").split("-")[0].trim();
 export async function fullNames(env, ev) {
-  const signups = Object.values(ev.signups || {});
-  const guilds = [...new Set([ev.gu, ...signups.map((s) => s.gu)].filter((g) => typeof g === "string" && g))];
-  if (!guilds.length) return ev;
-  const rows = (await env.DB.prepare(`SELECT guild, data FROM rosters WHERE guild IN (${guilds.map(() => "?").join(",")})`).bind(...guilds).all()).results;
-  const names = {};
+  const rows = (await env.DB.prepare("SELECT guild, data FROM rosters").all()).results;
+  const byId = new Map();
+  const byGuild = {};
   for (const r of rows) {
-    try { names[r.guild] = JSON.parse(r.data).members.map((m) => bare(m.n)); } catch { /* skip */ }
+    let members;
+    try { members = JSON.parse(r.data).members; } catch { continue; }
+    byGuild[r.guild] = members.map((m) => bare(m.n));
+    for (const m of members) if (m.g) byId.set(m.g, bare(m.n));
   }
-  const full = (n, gu) => {
+  const byName = (n, gu) => {
     const short = bare(n);
-    if (!short || !names[gu]) return null;
+    if (!short || !byGuild[gu]) return null;
     const lower = short.toLowerCase();
-    const hits = names[gu].filter((m) => m.toLowerCase() === lower || m.toLowerCase().startsWith(lower + " "));
-    return hits.length === 1 && hits[0] !== short ? hits[0] : null;
+    const hits = byGuild[gu].filter((m) => m.toLowerCase() === lower || m.toLowerCase().startsWith(lower + " "));
+    return hits.length === 1 ? hits[0] : null;
+  };
+  const whole = (guid, n, gu) => {
+    const name = (guid && byId.get(guid)) || byName(n, gu);
+    return name && name !== bare(n) ? name : null;
   };
   const out = { ...ev, signups: {} };
   for (const [g, s] of Object.entries(ev.signups || {})) {
-    const fn = s && full(s.n, s.gu);
+    const fn = s && whole(g, s.n, s.gu);
     out.signups[g] = fn ? { ...s, fn } : s;
   }
-  const byFull = full(ev.by, ev.gu);
+  const byFull = whole(ev.bg, ev.by, ev.gu);
   if (byFull) out.byFull = byFull;
   return out;
 }
