@@ -65,7 +65,7 @@ export function eventMessage(ev, { ended = false } = {}) {
     }],
     components: ended ? [] : [{ type: 1, components: [
       { type: 2, style: 2, label: "Tank", emoji: { name: "🛡️" }, custom_id: `su:${ev.id}:T` },
-      { type: 2, style: 2, label: "Healer", emoji: { name: "✚" }, custom_id: `su:${ev.id}:H` },
+      { type: 2, style: 2, label: "Healer", emoji: { name: "➕" }, custom_id: `su:${ev.id}:H` },
       { type: 2, style: 2, label: "DPS", emoji: { name: "⚔️" }, custom_id: `su:${ev.id}:D` },
       { type: 2, style: 4, label: "Withdraw", custom_id: `su:${ev.id}:X` },
     ] }],
