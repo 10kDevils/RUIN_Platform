@@ -13,7 +13,7 @@ http.createServer((req, res) => {
   req.on("end", () => {
     const send = (code, obj) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(obj ? JSON.stringify(obj) : ""); };
     if (req.url === "/_messages") return send(200, [...messages.entries()].map(([id, m]) => ({ id, ...m })));
-    if (/^\/guilds\/\w+\/roles$/.test(req.url)) return send(200, [{ id: "r-citizen", name: "Citizen" }, { id: "r-officer", name: "Officer" }]);
+    if (/^\/guilds\/\w+\/roles$/.test(req.url)) return send(200, [{ id: "r-test", name: "Test Server Role" }, { id: "r-officer", name: "Officer" }]);
     if (req.url.startsWith("/applications/")) { console.log(req.method, req.url, "commands:", JSON.parse(body).map((c) => c.name).join(",")); return send(200, JSON.parse(body)); }
     if (req.url.startsWith("/webhooks/")) { const msg = JSON.parse(body); console.log(req.method, "interaction reply:", msg.content); replies.push(msg.content); return send(200, {}); }
     if (req.url === "/_replies") return send(200, replies);

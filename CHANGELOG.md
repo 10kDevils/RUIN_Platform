@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.8
+- SIGNUP_ROLE can name several roles, comma-separated. The RUIN TEST SERVER uses "Citizen, Test Server Role", so its Test Server Role can use the sign-up buttons and /link-character.
+
 ## 0.1.7
 - **Sign up from Discord.** Event posts get Tank / Healer / DPS / Withdraw buttons, for members with the SIGNUP_ROLE role (by name; "Citizen"). The first click (or /link-character) gives a code; the player types /muster link CODE in game once, RUIN checks it's really them, and a Scribe upload or a /muster sync paste confirms the link. Sign-ups show on the post at once (marked 💬) and the newer choice wins, in game or in Discord.
 - Scribe 0.1.5 sends link claims with uploads and, every 2 minutes, writes Discord sign-ups into RUIN Muster's DiscordInbox.lua for the game to read at login or reload. GET /discord-signups (Scribe token) serves them.

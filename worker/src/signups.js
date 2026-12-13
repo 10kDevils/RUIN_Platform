@@ -53,28 +53,38 @@ export async function applyLinkClaims(env, claims) {
   return linked;
 }
 
-// Does this member have the sign-up role? Role names are looked up through
+// Does this member have a sign-up role? SIGNUP_ROLE names one or more roles,
+// comma-separated ("Citizen, Test Server Role"). Names are looked up through
 // the bot (cached for 10 minutes), so the same setting works on any server.
+export function roleNames(env) {
+  return String(env.SIGNUP_ROLE || "").split(",").map((r) => r.trim()).filter(Boolean);
+}
+
+function listNames(names) {
+  return names.length <= 1 ? names.join("") : names.slice(0, -1).join(", ") + " or " + names[names.length - 1];
+}
+
 export async function hasSignupRole(env, interaction) {
-  const want = (env.SIGNUP_ROLE || "").trim().toLowerCase();
-  if (!want) return { ok: true };
+  const names = roleNames(env);
+  if (!names.length) return { ok: true };
+  const want = names.map((n) => n.toLowerCase());
   const gid = interaction.guild_id;
   const key = "roles:" + gid;
   let ids = null;
   const cached = await env.DB.prepare("SELECT v FROM settings WHERE k = ?").bind(key).first();
   if (cached) {
-    try { const c = JSON.parse(cached.v); if (c.t > now() - ROLE_CACHE) ids = c.ids; } catch { /* refetch */ }
+    try { const c = JSON.parse(cached.v); if (c.t > now() - ROLE_CACHE && c.want === want.join("|")) ids = c.ids; } catch { /* refetch */ }
   }
   if (!ids) {
     const base = env.DISCORD_API || "https://discord.com/api/v10";
     const res = await fetch(`${base}/guilds/${gid}/roles`, { headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` } });
     if (!res.ok) return { ok: false, why: "RUIN Herald couldn't check your roles right now. Try again in a minute." };
-    ids = (await res.json()).filter((r) => String(r.name).trim().toLowerCase() === want).map((r) => r.id);
-    await env.DB.prepare("INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)").bind(key, JSON.stringify({ t: now(), ids })).run();
+    ids = (await res.json()).filter((r) => want.includes(String(r.name).trim().toLowerCase())).map((r) => r.id);
+    await env.DB.prepare("INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)").bind(key, JSON.stringify({ t: now(), ids, want: want.join("|") })).run();
   }
-  if (!ids.length) return { ok: false, why: `This server has no "${env.SIGNUP_ROLE}" role, so nobody can sign up here yet.` };
+  if (!ids.length) return { ok: false, why: `This server has no ${listNames(names.map((n) => `"${n}"`))} role, so nobody can sign up here yet.` };
   const roles = (interaction.member && interaction.member.roles) || [];
-  return roles.some((r) => ids.includes(r)) ? { ok: true } : { ok: false, why: `Only members with the ${env.SIGNUP_ROLE} role can sign up here.` };
+  return roles.some((r) => ids.includes(r)) ? { ok: true } : { ok: false, why: `Only members with the ${listNames(names)} role can sign up here.` };
 }
 
 export async function recordSignup(env, eventId, link, role) {

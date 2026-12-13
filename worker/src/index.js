@@ -14,7 +14,7 @@ import { interactions, registerCommands } from "./interactions.js";
 import { applyRosters, syncRosters } from "./rosters.js";
 import { applyLinkClaims, withDiscord, discordRowsFor, inbox } from "./signups.js";
 
-const VERSION = "0.1.7";
+const VERSION = "0.1.8";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 
