@@ -12,8 +12,9 @@ import { Discord, eventMessage, reminderMessage } from "./discord.js";
 import { SCHEMA } from "./schema.js";
 import { interactions, registerCommands } from "./interactions.js";
 import { applyRosters, syncRosters } from "./rosters.js";
+import { applyLinkClaims, withDiscord, discordRowsFor, inbox } from "./signups.js";
 
-const VERSION = "0.1.6";
+const VERSION = "0.1.7";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 
@@ -56,7 +57,13 @@ async function ingest(req, env) {
   if (!snap || snap > now() + 300) return json({ error: "bad snap time" }, 400);
   if (!Array.isArray(body.events) || body.events.length > MAX_EVENTS) return json({ error: "events must be a list" }, 400);
   const r = await applySnapshot(env, scribe, snap, body.events);
-  if (r.ignored) return json({ ok: true, ignored: r.ignored });
+  if (r.ignored) {
+    if (Array.isArray(body.links)) { try { await applyLinkClaims(env, body.links); } catch (e) { console.error(e); } }
+    return json({ ok: true, ignored: r.ignored });
+  }
+  if (Array.isArray(body.links)) {
+    try { await applyLinkClaims(env, body.links); } catch (e) { console.error(e); }
+  }
   let rosters = 0, rosterError;
   if (Array.isArray(body.rosters)) {
     rosters = body.rosters.length;
@@ -103,6 +110,14 @@ export async function applySnapshot(env, scribe, snap, rawEvents) {
   return { events: events.size, dropped: dropped.length, changed: result.changed.length, discordErrors: errors.length };
 }
 
+// For the Scribe: Discord sign-ups to write into RUIN Muster's DiscordInbox.lua.
+async function scribeInbox(req, env) {
+  const token = bearer(req);
+  const scribe = token && await env.DB.prepare("SELECT id FROM scribes WHERE token_hash = ? AND revoked = 0").bind(await sha256(token)).first();
+  if (!scribe) return json({ error: "unknown or revoked token" }, 401);
+  return json(await inbox(env, KEEP_AFTER));
+}
+
 // Recompute the merged record for these event ids; returns those that changed.
 async function remerge(env, ids) {
   const changed = [];
@@ -140,8 +155,8 @@ async function remerge(env, ids) {
 // ---------------------------------------------------------------------------
 // Discord mirror
 // ---------------------------------------------------------------------------
-function messageFor(row) {
-  const ev = JSON.parse(row.data);
+async function messageFor(env, row) {
+  const ev = withDiscord(JSON.parse(row.data), await discordRowsFor(env, row.id));
   return eventMessage(ev, { ended: now() >= row.at + KEEP_AFTER });
 }
 
@@ -157,7 +172,7 @@ async function syncOne(env, discord, row) {
     ]);
     return;
   }
-  const msg = messageFor(row);
+  const msg = await messageFor(env, row);
   const hash = await sha256(JSON.stringify(msg));
   if (row.message_id && row.posted_hash === hash) return;
   if (!row.message_id && now() >= row.at + KEEP_AFTER) return;   // never post an event that already ended
@@ -267,7 +282,8 @@ export default {
         return json({ ok: true, version: VERSION, discord: new Discord(env).ready, commands: Boolean(cmd), interactions: Boolean(env.DISCORD_PUBLIC_KEY), rosters: Boolean(env.ROSTER_CHANNEL_ID) });
       }
       if (path === "/ingest" && req.method === "POST") return await ingest(req, env);
-      if (path === "/interactions" && req.method === "POST") return await interactions(req, env, ctx, applySnapshot);
+      if (path === "/discord-signups" && req.method === "GET") return await scribeInbox(req, env);
+      if (path === "/interactions" && req.method === "POST") return await interactions(req, env, ctx, { applySnapshot, syncDiscord, keepAfter: KEEP_AFTER });
       if (path.startsWith("/admin/")) return await admin(req, env, path);
       return json({ error: "not found" }, 404);
     } catch (e) {

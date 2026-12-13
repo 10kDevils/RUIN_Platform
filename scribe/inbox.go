@@ -1,0 +1,163 @@
+package main
+
+// Discord sign-ups into the game. RUIN Herald keeps the sign-ups made with
+// its buttons; the Scribe fetches them every couple of minutes and writes
+// them into RUIN Muster's DiscordInbox.lua, which the game reads at login and
+// on a reload. Link claims (/muster link CODE) go the other way, with uploads.
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const inboxFile = "DiscordInbox.lua"
+
+type inboxEntry struct {
+	E  string `json:"e"`
+	G  string `json:"g"`
+	N  string `json:"n"`
+	C  string `json:"c"`
+	Gu string `json:"gu"`
+	R  string `json:"r"`
+	T  int64  `json:"t"`
+}
+
+type inboxData struct {
+	T int64        `json:"t"`
+	S []inboxEntry `json:"s"`
+}
+
+// Link claims saved by RUIN Muster (RUIN_MusterDB.linkClaims), for RUIN Herald.
+func readLinks(path string) []map[string]any {
+	src, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	vars, err := ParseSavedVariables(src)
+	if err != nil {
+		return nil
+	}
+	db, _ := vars["RUIN_MusterDB"].(map[string]any)
+	claims, _ := db["linkClaims"].(map[string]any)
+	var out []map[string]any
+	for code, v := range claims {
+		c, _ := v.(map[string]any)
+		if c == nil {
+			continue
+		}
+		out = append(out, map[string]any{"c": code, "n": c["n"], "g": c["g"], "cl": c["c"], "gu": c["gu"], "t": c["t"]})
+	}
+	return out
+}
+
+func fetchInbox(c *Config) (*inboxData, error) {
+	req, _ := http.NewRequest("GET", strings.TrimRight(c.Server, "/")+"/discord-signups", nil)
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	req.Header.Set("User-Agent", "ruin-scribe/"+version)
+	res, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(res.Body)
+	if res.StatusCode != 200 {
+		return nil, fmt.Errorf("server said %d", res.StatusCode)
+	}
+	var d inboxData
+	if err := json.Unmarshal(raw, &d); err != nil {
+		return nil, err
+	}
+	return &d, nil
+}
+
+// A Lua string literal: quotes, backslashes and control characters escaped;
+// UTF-8 bytes kept as they are (Lua strings are bytes).
+func luaString(s string) string {
+	var b strings.Builder
+	b.WriteByte('"')
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == '"' || c == '\\':
+			b.WriteByte('\\')
+			b.WriteByte(c)
+		case c == '\n':
+			b.WriteString("\\n")
+		case c < 32 || c == 127:
+			b.WriteString("\\" + strconv.Itoa(int(c)))
+		default:
+			b.WriteByte(c)
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
+}
+
+func inboxLua(d *inboxData) []byte {
+	sort.Slice(d.S, func(i, j int) bool {
+		if d.S[i].E != d.S[j].E {
+			return d.S[i].E < d.S[j].E
+		}
+		return d.S[i].G < d.S[j].G
+	})
+	var b bytes.Buffer
+	b.WriteString("-- Sign-ups made in Discord, written by the RUIN Scribe. The game reads this\n")
+	b.WriteString("-- at login and on a reload; RUIN Muster adds them to its events. Safe to delete.\n")
+	fmt.Fprintf(&b, "RUIN_DiscordInbox = {\n\tt = %d,\n\ts = {\n", d.T)
+	for _, e := range d.S {
+		fmt.Fprintf(&b, "\t\t{ e = %s, g = %s, n = %s, c = %s, gu = %s, r = %s, t = %d },\n",
+			luaString(e.E), luaString(e.G), luaString(e.N), luaString(e.C), luaString(e.Gu), luaString(e.R), e.T)
+	}
+	b.WriteString("\t},\n}\n")
+	return b.Bytes()
+}
+
+// RUIN Muster's folder for each WoW install the Scribe watches.
+func musterFolders(files []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, f := range files {
+		// <flavor>/WTF/Account/<account>/SavedVariables/RUIN_Muster.lua
+		flavor := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(f)))))
+		dir := filepath.Join(flavor, "Interface", "AddOns", "RUIN_Muster")
+		if st, err := os.Stat(dir); err == nil && st.IsDir() && !seen[strings.ToLower(dir)] {
+			seen[strings.ToLower(dir)] = true
+			out = append(out, dir)
+		}
+	}
+	return out
+}
+
+// writeInbox writes DiscordInbox.lua where it changed; returns how many sign-ups.
+func writeInbox(c *Config, files []string) (int, error) {
+	d, err := fetchInbox(c)
+	if err != nil {
+		return 0, err
+	}
+	d.T = 0 // keep the file unchanged when the sign-ups are
+	body := inboxLua(d)
+	for _, dir := range musterFolders(files) {
+		p := filepath.Join(dir, inboxFile)
+		if old, err := os.ReadFile(p); err == nil && bytes.Equal(old, body) {
+			continue
+		}
+		tmp := p + ".new"
+		if err := os.WriteFile(tmp, body, 0o644); err != nil {
+			return 0, err
+		}
+		if err := os.Rename(tmp, p); err != nil {
+			return 0, err
+		}
+		logf("Wrote %d Discord sign-up(s) for RUIN Muster (%s).", len(d.S), shortPath(p))
+	}
+	return len(d.S), nil
+}

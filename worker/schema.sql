@@ -64,3 +64,32 @@ CREATE TABLE IF NOT EXISTS rosters (
   data        TEXT NOT NULL,             -- the roster as JSON
   updated     INTEGER NOT NULL
 );
+
+-- Signing up from Discord: who's linked to which character, open link codes,
+-- and the sign-ups made with RUIN Herald's buttons.
+CREATE TABLE IF NOT EXISTS links (
+  discord_id  TEXT PRIMARY KEY,
+  name        TEXT NOT NULL,             -- the character, as the game names it
+  guid        TEXT NOT NULL,
+  class       TEXT,
+  guild       TEXT,
+  t           INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS link_codes (
+  code        TEXT PRIMARY KEY,
+  discord_id  TEXT NOT NULL,
+  created     INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS dsignups (
+  event_id    TEXT NOT NULL,
+  discord_id  TEXT NOT NULL,
+  guid        TEXT NOT NULL,
+  name        TEXT NOT NULL,
+  class       TEXT,
+  guild       TEXT,
+  role        TEXT NOT NULL,             -- T, H, D, or X for withdrawn
+  t           INTEGER NOT NULL,
+  PRIMARY KEY (event_id, discord_id)
+);

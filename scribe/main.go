@@ -31,7 +31,7 @@ import (
 	"time"
 )
 
-const version = "0.1.4"
+const version = "0.1.5"
 
 // WoW names a saved file after the addon (RUIN_Muster), not the variable in it (RUIN_MusterDB).
 const svName = "RUIN_Muster.lua"
@@ -327,6 +327,9 @@ func upload(c *Config, path string, mtime time.Time) (*uploadResult, error) {
 	if rosters != nil {
 		payload["rosters"] = rosters
 	}
+	if links := readLinks(path); len(links) > 0 {
+		payload["links"] = links
+	}
 	body, _ := json.Marshal(payload)
 	req, _ := http.NewRequest("POST", strings.TrimRight(c.Server, "/")+"/ingest", bytes.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+c.Token)
@@ -399,9 +402,17 @@ func watch(c *Config) {
 	}
 	var sent time.Time
 	lastScan := time.Now()
+	var lastInbox time.Time
 	for {
 		if time.Since(lastScan) > 5*time.Minute { // pick up new accounts or installs
 			files, lastScan = c.files(), time.Now()
+		}
+		// keep Discord sign-ups ready for the next login or reload
+		if time.Since(lastInbox) > 2*time.Minute {
+			lastInbox = time.Now()
+			if _, err := writeInbox(c, files); err != nil {
+				logf("Couldn't fetch Discord sign-ups: %v (will retry)", err)
+			}
 		}
 		path, mtime := newest(files)
 		// wait until the game has finished writing

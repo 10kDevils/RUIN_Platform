@@ -36,7 +36,7 @@ export function eventMessage(ev, { ended = false } = {}) {
   const fields = ["T", "H", "D"].map((r, i) => {
     const people = signups.filter((s) => s.role === r).sort((a, b) => (a.t || 0) - (b.t || 0));
     const head = need[i] ? `${have[r]}/${need[i]}` : `${have[r]}`;
-    const names = people.slice(0, 25).map((s) => `${short(s.n)}${s.c ? ` *${CLASS[s.c] || plain(s.c)}*` : ""}`);
+    const names = people.slice(0, 25).map((s) => `${short(s.n)}${s.c ? ` *${CLASS[s.c] || plain(s.c)}*` : ""}${s.via === "discord" ? " 💬" : ""}`);
     if (people.length > 25) names.push(`…and ${people.length - 25} more`);
     return { name: `${ROLE_ICON[r]} ${ROLE[r]} ${head}`, value: names.join("\n") || "—", inline: true };
   });
@@ -61,8 +61,14 @@ export function eventMessage(ev, { ended = false } = {}) {
       description: lines.join("\n").slice(0, 4000),
       color: ended ? 0x4a5568 : KIND_COLOR[ev.kind] || 0xe6b862,
       fields,
-      footer: { text: `Posted by ${short(ev.by)}${ev.gu ? ` <${ev.gu}>` : ""} · sign up in game: /muster` },
+      footer: { text: `Posted by ${short(ev.by)}${ev.gu ? ` <${ev.gu}>` : ""} · sign up below or in game: /muster${signups.some((x) => x.via === "discord") ? " · 💬 signed up in Discord" : ""}` },
     }],
+    components: ended ? [] : [{ type: 1, components: [
+      { type: 2, style: 2, label: "Tank", emoji: { name: "🛡️" }, custom_id: `su:${ev.id}:T` },
+      { type: 2, style: 2, label: "Healer", emoji: { name: "✚" }, custom_id: `su:${ev.id}:H` },
+      { type: 2, style: 2, label: "DPS", emoji: { name: "⚔️" }, custom_id: `su:${ev.id}:D` },
+      { type: 2, style: 4, label: "Withdraw", custom_id: `su:${ev.id}:X` },
+    ] }],
     allowed_mentions: { parse: [] },
   };
 }

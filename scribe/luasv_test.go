@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -137,5 +138,41 @@ func TestReadRosters(t *testing.T) {
 	}
 	if missing, _ := readRosters("/nonexistent/RUIN_Core.lua"); missing != nil {
 		t.Fatal("a missing file should mean no rosters")
+	}
+}
+
+func TestInboxLua(t *testing.T) {
+	d := &inboxData{S: []inboxEntry{
+		{E: "ev1", G: "Player-1-0001", N: `Æther "Q" Bob`, C: "PRIEST", Gu: "RUIN", R: "H", T: 1797200000},
+		{E: "ev1", G: "Player-1-0002", N: "Line\nBreak", C: "", Gu: "", R: "X", T: 1797200001},
+	}}
+	out := string(inboxLua(d))
+	if !strings.Contains(out, `n = "Æther \"Q\" Bob"`) || !strings.Contains(out, `n = "Line\nBreak"`) || !strings.Contains(out, `r = "X"`) {
+		t.Fatal(out)
+	}
+	if p := os.Getenv("RUIN_INBOX_OUT"); p != "" {
+		if err := os.WriteFile(p, []byte(out), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	vars, err := ParseSavedVariables([]byte(strings.SplitN(out, "\n", 3)[2]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := vars["RUIN_DiscordInbox"].(map[string]any)["s"].([]any)
+	if len(s) != 2 || s[0].(map[string]any)["n"] != `Æther "Q" Bob` {
+		t.Fatalf("%v", s)
+	}
+}
+
+func TestMusterFolders(t *testing.T) {
+	dir := t.TempDir()
+	sv := filepath.Join(dir, "_forever_", "WTF", "Account", "ACC", "SavedVariables")
+	addon := filepath.Join(dir, "_forever_", "Interface", "AddOns", "RUIN_Muster")
+	os.MkdirAll(sv, 0o755)
+	os.MkdirAll(addon, 0o755)
+	got := musterFolders([]string{filepath.Join(sv, svName)})
+	if len(got) != 1 || got[0] != addon {
+		t.Fatalf("%v", got)
 	}
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.7
+- **Sign up from Discord.** Event posts get Tank / Healer / DPS / Withdraw buttons, for members with the SIGNUP_ROLE role (by name; "Citizen"). The first click (or /link-character) gives a code; the player types /muster link CODE in game once, RUIN checks it's really them, and a Scribe upload or a /muster sync paste confirms the link. Sign-ups show on the post at once (marked 💬) and the newer choice wins, in game or in Discord.
+- Scribe 0.1.5 sends link claims with uploads and, every 2 minutes, writes Discord sign-ups into RUIN Muster's DiscordInbox.lua for the game to read at login or reload. GET /discord-signups (Scribe token) serves them.
+- Copy for Discord codes can carry link claims too. Needs RUIN Muster 0.9.9.
+
 ## 0.1.6
 - **Guild rosters in Discord.** RUIN Herald keeps one post per guild in the roster channel (ROSTER_CHANNEL_ID): every member's full name, class, level and when they were last online (or online), most recently online first. Posts are edited in place as rosters change; a big guild spans several posts, and if the guilds or the number of posts change they're reposted in order. A guild not heard from in 14 days is dropped.
 - Scribe 0.1.4 reads the rosters RUIN Core saves (RUIN_Core.lua, next to RUIN_Muster.lua) and sends them with each upload. Needs the RUIN Core that saves your own guild's roster at logout.

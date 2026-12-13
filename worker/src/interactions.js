@@ -7,8 +7,9 @@
 // role in Server Settings > Integrations > RUIN Herald.
 
 import { decodeCode, payloadEvents } from "./code.js";
+import { hasSignupRole, issueCode, linkOf, recordSignup, applyLinkClaims } from "./signups.js";
 
-export const COMMANDS_VERSION = "1";
+export const COMMANDS_VERSION = "2";
 export const COMMANDS = [{
   name: "muster",
   description: "RUIN Muster events",
@@ -17,6 +18,12 @@ export const COMMANDS = [{
   contexts: [0],                             // servers only
   integration_types: [0],
   options: [{ type: 1, name: "sync", description: "Paste a Copy for Discord code from RUIN Muster to update the event posts" }],
+}, {
+  name: "link-character",
+  description: "Link your Discord account to your WoW character, to sign up for events here",
+  type: 1,
+  contexts: [0],
+  integration_types: [0],
 }];
 
 const EPHEMERAL = 64;
@@ -82,7 +89,7 @@ function ago(seconds) {
   return `${Math.round(seconds / 86400)} days ago`;
 }
 
-export async function handlePaste(env, interaction, applySnapshot) {
+export async function handlePaste(env, interaction, { applySnapshot }) {
   const user = (interaction.member && interaction.member.user) || interaction.user || {};
   const decoded = decodeCode(modalText(interaction.data));
   if (decoded.error) return "❌ " + decoded.error;
@@ -91,6 +98,11 @@ export async function handlePaste(env, interaction, applySnapshot) {
   if (p.t > nowS + 300) return "❌ That code's time is in the future. Check your PC's clock and copy it again.";
   const scribe = await pasteScribe(env, user);
   if (scribe.revoked) return "❌ Syncing from your Discord account was turned off by a RUIN admin.";
+  if (p.l && typeof p.l === "object") {
+    const claims = Object.values(p.l).filter((x) => x && typeof x === "object")
+      .map((x) => ({ c: x[1], n: x[2], g: x[3], cl: x[4], gu: x[5], t: x[6] }));
+    await applyLinkClaims(env, claims);
+  }
   const r = await applySnapshot(env, scribe, Math.floor(p.t), payloadEvents(p));
   if (r.ignored) return "ℹ️ Already up to date: you've synced this code, or a newer one, before. Press Copy for Discord again for a fresh code.";
   const from = typeof p.by === "string" ? p.by.split("-")[0] : "Muster";
@@ -109,7 +121,7 @@ async function editOriginal(env, token, content) {
   });
 }
 
-export async function interactions(req, env, ctx, applySnapshot) {
+export async function interactions(req, env, ctx, deps) {
   const body = await req.text();
   if (!(await verifySignature(env, req, body))) return new Response("invalid request signature", { status: 401 });
   let i;
@@ -122,11 +134,17 @@ export async function interactions(req, env, ctx, applySnapshot) {
     const sub = (i.data.options || [])[0];
     if (sub && sub.name === "sync") return reply(syncModal());
   }
+  if (i.type === 2 && i.data && i.data.name === "link-character") {
+    return reply({ type: 4, data: { content: await linkReply(env, i), flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
+  }
+  if (i.type === 3 && i.data && /^su:/.test(i.data.custom_id || "")) {
+    return reply({ type: 4, data: { content: await signupButton(env, i, ctx, deps), flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
+  }
   if (i.type === 5 && i.data && i.data.custom_id === "muster_sync") {
     // answer within Discord's 3 seconds, then do the work and fill in the reply
     ctx.waitUntil((async () => {
       let msg;
-      try { msg = await handlePaste(env, i, applySnapshot); } catch (e) { console.error(e); msg = "❌ Something went wrong on RUIN's server. Try again in a minute."; }
+      try { msg = await handlePaste(env, i, deps); } catch (e) { console.error(e); msg = "❌ Something went wrong on RUIN's server. Try again in a minute."; }
       await editOriginal(env, i.token, msg).catch((e) => console.error(e));
     })());
     return reply({ type: 5, data: { flags: EPHEMERAL } });
@@ -148,4 +166,45 @@ export async function registerCommands(env, force = false) {
   if (!res.ok) throw new Error(`registering commands: ${res.status} ${await res.text()}`);
   await env.DB.prepare("INSERT OR REPLACE INTO settings (k, v) VALUES ('commands_v', ?)").bind(COMMANDS_VERSION).run();
   return { registered: COMMANDS.map((c) => c.name) };
+}
+
+// ---------------------------------------------------------------------------
+// Signing up with the buttons on event posts
+// ---------------------------------------------------------------------------
+function howToLink(code) {
+  return "To sign up from Discord, link your character once:\n" +
+    `**1.** In WoW, type \`/muster link ${code}\`\n` +
+    "**2.** When an officer's RUIN Scribe next syncs (usually within minutes), click again.\n" +
+    "The code works for 7 days. Use `/link-character` for a new one.";
+}
+
+async function linkReply(env, i) {
+  const user = (i.member && i.member.user) || {};
+  const role = await hasSignupRole(env, i);
+  if (!role.ok) return "❌ " + role.why;
+  const link = await linkOf(env, user.id);
+  const code = await issueCode(env, user);
+  return (link ? `You're linked to **${link.name}**. To link another character instead:\n` : "") + howToLink(code);
+}
+
+async function signupButton(env, i, ctx, deps) {
+  const id = i.data.custom_id;
+  const role = id.slice(-1);
+  const eventId = id.slice(3, -2);
+  if (!["T", "H", "D", "X"].includes(role) || !eventId) return "❌ That button is out of date.";
+  const user = (i.member && i.member.user) || {};
+  const allowed = await hasSignupRole(env, i);
+  if (!allowed.ok) return "❌ " + allowed.why;
+  const link = await linkOf(env, user.id);
+  if (!link) return howToLink(await issueCode(env, user));
+  const row = await env.DB.prepare("SELECT id, data, at, alive FROM events WHERE id = ?").bind(eventId).first();
+  const nowS = Math.floor(Date.now() / 1000);
+  if (!row || !row.alive || nowS >= row.at + deps.keepAfter) return "That event has ended or was deleted.";
+  const ev = JSON.parse(row.data);
+  await recordSignup(env, eventId, link, role);
+  ctx.waitUntil(deps.syncDiscord(env, [eventId]).catch((e) => console.error(e)));
+  const what = { T: "Tank", H: "Healer", D: "DPS" }[role];
+  const title = String(ev.title || "the event").replace(/[*_~`|]/g, "");
+  return (role === "X" ? `Withdrew **${link.name}** from **${title}**.` : `✅ Signed up **${link.name}** as **${what}** for **${title}** (<t:${ev.at}:f>).`) +
+    "\nMuster in game gets it when an officer's RUIN Scribe next syncs.";
 }
