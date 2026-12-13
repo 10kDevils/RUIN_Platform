@@ -14,7 +14,7 @@ import { interactions, registerCommands } from "./interactions.js";
 import { applyRosters, syncRosters, fullNames } from "./rosters.js";
 import { applyLinkClaims, withDiscord, discordRowsFor, inbox } from "./signups.js";
 
-const VERSION = "0.1.10";
+const VERSION = "0.1.11";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 
@@ -45,7 +45,13 @@ function chunks(list, n) { const out = []; for (let i = 0; i < list.length; i +=
 // ---------------------------------------------------------------------------
 // Ingest
 // ---------------------------------------------------------------------------
-async function ingest(req, env) {
+// The Scribe waits at most a minute for an answer, and Discord can take
+// longer than that when it slows the bot down (many posts edited at once,
+// e.g. roster posts in a large org). So an upload is saved and answered at
+// once, and Discord is brought up to date afterwards: the event posts in the
+// background, the roster posts by the 5-minute timer. Whatever the background
+// work doesn't finish, the timer catches up on (posts are compared by hash).
+async function ingest(req, env, ctx) {
   const token = bearer(req);
   if (!token) return json({ error: "missing token" }, 401);
   const scribe = await env.DB.prepare("SELECT * FROM scribes WHERE token_hash = ? AND revoked = 0").bind(await sha256(token)).first();
@@ -56,7 +62,7 @@ async function ingest(req, env) {
   const snap = Math.floor(Number(body.snap));
   if (!snap || snap > now() + 300) return json({ error: "bad snap time" }, 400);
   if (!Array.isArray(body.events) || body.events.length > MAX_EVENTS) return json({ error: "events must be a list" }, 400);
-  const r = await applySnapshot(env, scribe, snap, body.events);
+  const r = await applySnapshot(env, scribe, snap, body.events, { defer: (p) => ctx.waitUntil(p.catch((e) => console.error(e))) });
   if (r.ignored) {
     if (Array.isArray(body.links)) { try { await applyLinkClaims(env, body.links); } catch (e) { console.error(e); } }
     return json({ ok: true, ignored: r.ignored });
@@ -67,17 +73,15 @@ async function ingest(req, env) {
   let rosters = 0, rosterError;
   if (Array.isArray(body.rosters)) {
     rosters = body.rosters.length;
-    try {
-      if (await applyRosters(env, body.rosters)) await syncRosters(env);
-    } catch (e) { console.error(e); rosterError = String(e); }
+    try { await applyRosters(env, body.rosters); } catch (e) { console.error(e); rosterError = String(e); }
   }
-  return json({ ok: true, events: r.events, dropped: r.dropped, changed: r.changed, discordErrors: r.discordErrors + (rosterError ? 1 : 0), rosters });
+  return json({ ok: true, events: r.events, dropped: r.dropped, changed: r.changed, discordErrors: rosterError ? 1 : 0, rosters });
 }
 
 // One source's full list of upcoming events, from a Scribe upload or a
 // /muster sync paste. Events it held before and no longer holds were deleted
 // in game; the newest word among sources wins (merge.js).
-export async function applySnapshot(env, scribe, snap, rawEvents) {
+export async function applySnapshot(env, scribe, snap, rawEvents, { defer } = {}) {
   if (scribe.last_snap && snap <= scribe.last_snap) return { ignored: "not newer than the last upload" };
   const events = new Map();
   for (const raw of rawEvents.slice(0, MAX_EVENTS)) { const ev = cleanEvent(raw); if (ev) events.set(ev.id, ev); }
@@ -106,6 +110,10 @@ export async function applySnapshot(env, scribe, snap, rawEvents) {
 
   const affected = [...new Set([...old, ...missing, ...events.keys()])];
   const result = await remerge(env, affected);
+  if (defer) {
+    defer(syncDiscord(env, result.changed));
+    return { events: events.size, dropped: dropped.length, changed: result.changed.length, discordErrors: 0 };
+  }
   const errors = await syncDiscord(env, result.changed);
   return { events: events.size, dropped: dropped.length, changed: result.changed.length, discordErrors: errors.length };
 }
@@ -281,7 +289,7 @@ export default {
         const cmd = await env.DB.prepare("SELECT v FROM settings WHERE k = 'commands_v'").first();
         return json({ ok: true, version: VERSION, discord: new Discord(env).ready, commands: Boolean(cmd), interactions: Boolean(env.DISCORD_PUBLIC_KEY), rosters: Boolean(env.ROSTER_CHANNEL_ID) });
       }
-      if (path === "/ingest" && req.method === "POST") return await ingest(req, env);
+      if (path === "/ingest" && req.method === "POST") return await ingest(req, env, ctx);
       if (path === "/discord-signups" && req.method === "GET") return await scribeInbox(req, env);
       if (path === "/interactions" && req.method === "POST") return await interactions(req, env, ctx, { applySnapshot, syncDiscord, keepAfter: KEEP_AFTER });
       if (path.startsWith("/admin/")) return await admin(req, env, path);
