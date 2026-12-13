@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.12
+
+- **RUIN Herald's private replies tidy themselves up.** The "Signed up … / Withdrew …" confirmations, link instructions and /muster sync results go away on their own after about 5 minutes (5 to 10, on the timer). Pressing a button again on the same event removes your earlier replies about it at once, so only the latest one shows. (Discord lets a bot remove these only within 15 minutes.)
+
 ## 0.1.11
 
 - **Scribe uploads no longer time out.** The bot used to update Discord (event posts, then every changed roster post) before answering an upload, and when Discord slowed it down the Scribe gave up after a minute. Now an upload is saved and answered at once; event posts update right after in the background, and roster posts within 5 minutes on the timer, which also catches up on anything left over.

@@ -12,9 +12,10 @@ import { Discord, eventMessage, reminderMessage } from "./discord.js";
 import { SCHEMA } from "./schema.js";
 import { interactions, registerCommands } from "./interactions.js";
 import { applyRosters, syncRosters, fullNames } from "./rosters.js";
+import { expireReplies } from "./replies.js";
 import { applyLinkClaims, withDiscord, discordRowsFor, inbox } from "./signups.js";
 
-const VERSION = "0.1.11";
+const VERSION = "0.1.12";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 
@@ -209,6 +210,7 @@ async function syncDiscord(env, ids) {
 
 async function scheduled(env) {
   try { await registerCommands(env); } catch (e) { console.error(e); }
+  try { await expireReplies(env); } catch (e) { console.error(e); }
   const discord = new Discord(env);
   if (!discord.ready) return;
   const t = now();

@@ -6,6 +6,7 @@
 // Who can use it: Manage Server by default. Server admins can give it to a
 // role in Server Settings > Integrations > RUIN Herald.
 
+import { trackReply } from "./replies.js";
 import { decodeCode, payloadEvents } from "./code.js";
 import { hasSignupRole, issueCode, linkOf, recordSignup, applyLinkClaims } from "./signups.js";
 
@@ -135,13 +136,17 @@ export async function interactions(req, env, ctx, deps) {
     if (sub && sub.name === "sync") return reply(syncModal());
   }
   if (i.type === 2 && i.data && i.data.name === "link-character") {
+    ctx.waitUntil(trackReply(env, i, "link").catch((e) => console.error(e)));
     return reply({ type: 4, data: { content: await linkReply(env, i), flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
   }
   if (i.type === 3 && i.data && /^su:/.test(i.data.custom_id || "")) {
-    return reply({ type: 4, data: { content: await signupButton(env, i, ctx, deps), flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
+    const content = await signupButton(env, i, ctx, deps);
+    ctx.waitUntil(trackReply(env, i, "ev:" + i.data.custom_id.slice(3, -2)).catch((e) => console.error(e)));
+    return reply({ type: 4, data: { content, flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
   }
   if (i.type === 5 && i.data && i.data.custom_id === "muster_sync") {
     // answer within Discord's 3 seconds, then do the work and fill in the reply
+    ctx.waitUntil(trackReply(env, i, "sync").catch((e) => console.error(e)));
     ctx.waitUntil((async () => {
       let msg;
       try { msg = await handlePaste(env, i, deps); } catch (e) { console.error(e); msg = "❌ Something went wrong on RUIN's server. Try again in a minute."; }

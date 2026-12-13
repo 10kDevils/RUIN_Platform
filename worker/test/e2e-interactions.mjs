@@ -89,8 +89,10 @@ check(!all.some((m) => /Ony/.test(m.content || "")), "and no new reminder for it
   let msgs = await (await fetch(fake + "/_messages")).json();
   const post = () => msgs.find((m) => m.embeds && m.embeds[0].title === "Blackwing Lair");
   check(post() && post().components?.[0]?.components?.length === 4, "event posts have Tank / Healer / DPS / Withdraw buttons");
-  const click = (roleBtn, roles = ["r-test"], uid = "77") => send({ type: 3, token: "t" + Math.random(), guild_id: "680969721348227075",
-    member: { user: { id: uid, username: "aster" }, roles }, data: { custom_id: `su:${evId}:${roleBtn}`, component_type: 2 } });
+  const tokens = [];
+  const click = (roleBtn, roles = ["r-test"], uid = "77") => { const token = "t" + Math.random().toString(36).slice(2); tokens.push(token);
+    return send({ type: 3, token, guild_id: "680969721348227075",
+    member: { user: { id: uid, username: "aster" }, roles }, data: { custom_id: `su:${evId}:${roleBtn}`, component_type: 2 } }); };
   let r = await click("H", ["r-officer"]);
   check(/Only members with the Citizen or Test Server Role role/.test(r.json?.data?.content || ""), "without a sign-up role: refused");
   r = await click("H");
@@ -125,6 +127,9 @@ check(!all.some((m) => /Ony/.test(m.content || "")), "and no new reminder for it
   await wait(1200);
   msgs = await (await fetch(fake + "/_messages")).json();
   check(/Withdrew/.test(r.json?.data?.content || "") && !post()?.embeds[0].fields.some((f) => /Asterion/.test(f.value)), "Withdraw (newer) takes them off the post");
+  const removedNow = await (await fetch(fake + "/_removed")).json();
+  check(tokens.slice(0, -1).every((t) => removedNow.includes(t)) && !removedNow.includes(tokens.at(-1)),
+    "each newer reply on the same event removes the member's older ones; the newest stays");
   const lc = await send({ type: 2, guild_id: "680969721348227075", member: { user: { id: "77" }, roles: ["r-test"] }, data: { name: "link-character" } });
   check(/linked to \*\*Asterion Sumarr\*\*/.test(lc.json?.data?.content || ""), "/link-character shows who you're linked to and gives a new code");
   const reg = (await (await fetch(fake + "/_replies")).json());

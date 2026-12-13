@@ -93,3 +93,14 @@ CREATE TABLE IF NOT EXISTS dsignups (
   t           INTEGER NOT NULL,
   PRIMARY KEY (event_id, discord_id)
 );
+
+-- Private replies RUIN Herald gave to button presses and commands. Discord
+-- lets a bot remove one only during the 15 minutes its token is valid, so
+-- they are removed when a newer reply replaces them, or after REPLY_LIFE.
+CREATE TABLE IF NOT EXISTS replies (
+  token       TEXT PRIMARY KEY,          -- the interaction token
+  discord_id  TEXT NOT NULL,
+  topic       TEXT NOT NULL,             -- what it was about: an event id, "link", "sync"
+  t           INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS replies_by_topic ON replies (discord_id, topic);
