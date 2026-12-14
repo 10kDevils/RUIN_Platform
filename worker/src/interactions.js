@@ -10,6 +10,7 @@
 // role in Server Settings > Integrations > RUIN Herald.
 
 import { trackReply } from "./replies.js";
+import { ROLE } from "./discord.js";
 import { EVENT_COMMAND, createEvent, imageCommand, autocomplete } from "./events.js";
 import { decodeCode, payloadEvents } from "./code.js";
 import { hasSignupRole, issueCode, linkOf, recordSignup, applyLinkClaims } from "./signups.js";
@@ -220,7 +221,8 @@ async function signupButton(env, i, ctx, deps) {
   const id = i.data.custom_id;
   const role = id.slice(-1);
   const eventId = id.slice(3, -2);
-  if (!["T", "H", "D", "X"].includes(role) || !eventId) return "❌ That button is out of date.";
+  if (role === "D") return "DPS is now Melee or Ranged: the post's buttons update within a few minutes.";
+  if (!["T", "H", "M", "R", "X"].includes(role) || !eventId) return "❌ That button is out of date.";
   const user = (i.member && i.member.user) || {};
   const allowed = await hasSignupRole(env, i);
   if (!allowed.ok) return "❌ " + allowed.why;
@@ -232,7 +234,7 @@ async function signupButton(env, i, ctx, deps) {
   const ev = JSON.parse(row.data);
   await recordSignup(env, eventId, link, role);
   ctx.waitUntil(deps.syncDiscord(env, [eventId]).catch((e) => console.error(e)));
-  const what = { T: "Tank", H: "Healer", D: "DPS" }[role];
+  const what = ROLE[role];
   const title = String(ev.title || "the event").replace(/[*_~`|]/g, "");
   return (role === "X" ? `Withdrew **${link.name}** from **${title}**.` : `✅ Signed up **${link.name}** as **${what}** for **${title}** (<t:${ev.at}:f>).`) +
     "\nMuster in game gets it when an officer's RUIN Scribe next syncs.";

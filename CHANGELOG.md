@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.14
+
+- **Melee and Ranged instead of DPS** (with RUIN Muster 0.9.13): event posts have Tank, Healer, Melee, Ranged and Withdraw buttons and a column for each, with what the event asks for. DPS sign-ups from older versions get their own column; events posted before the split show damage as one DPS column, saying who is melee or ranged. A DPS button on a post that hasn't updated yet says to pick Melee or Ranged.
+- **A clearer Healer button:** ❤️‍🩹 instead of a faint ➕.
+
 ## 0.1.13
 
 - **Make events in Discord.** `/event create` (title, date, time, time zone, type, size, note, picture) for members with Citizen, VIP, Patreon, Epic, Relic or Legendary (`EVENT_ROLES`). The event is posted in RUIN Muster by the member's linked character, and reaches the game through an officer's Scribe the same way Discord sign-ups do (Scribe 0.1.7, Muster 0.9.12). Dates like 12/20, Dec 20, tomorrow or saturday and times like 8pm or 20:00 are understood; the time zone is remembered per member. Up to 10 upcoming events per member.

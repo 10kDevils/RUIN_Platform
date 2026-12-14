@@ -16,7 +16,7 @@ import { expireReplies } from "./replies.js";
 import { syncScheduled, extrasFor, pendingForGame, markSeen, pendingIds } from "./events.js";
 import { applyLinkClaims, withDiscord, discordRowsFor, inbox } from "./signups.js";
 
-const VERSION = "0.1.13";
+const VERSION = "0.1.14";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 

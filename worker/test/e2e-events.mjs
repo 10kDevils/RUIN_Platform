@@ -78,7 +78,7 @@ const d = post?.embeds[0].description || "";
 check(post && /Made in Discord by <@77>/.test(d) && /Picture by <@77>/.test(d), "the post says who made it and who added the picture");
 check(/Joins RUIN Muster in game/.test(d), "and that the game doesn't have it yet");
 check(/^https:\/\/cdn\.discordapp\.com\/guild-events\/s\d+\/h[0-9a-f]+\.png/.test(post?.embeds[0].image?.url || ""), "the picture shows on the post");
-check(post?.components?.[0]?.components?.length === 4, "with sign-up buttons");
+check(post?.components?.[0]?.components?.length === 5, "with sign-up buttons");
 let se = (await scheduled()).find((x) => x.name === "Molten Core");
 check(se && se.scheduled_start_time === new Date(want * 1000).toISOString() && se.scheduled_end_time === new Date((want + 3 * 3600) * 1000).toISOString(), "a matching Discord event, 3 hours for a raid");
 check(se && se.image && se.entity_type === 3 && /Bring fire resist/.test(se.description) && se.description.includes(`https://discord.com/channels/${G}/111/${post?.id}`), "with the picture, the note and a link to the post");

@@ -1,8 +1,11 @@
 // Discord: how a Muster event looks in the events channel, and the REST calls.
 
 const KIND_COLOR = { Raid: 0xe6b862, Dungeon: 0x54b7d9, PvP: 0xc0392b, Leveling: 0x5fbf6a, Social: 0x9b7fd1 };
-const ROLE = { T: "Tank", H: "Healer", D: "DPS" };
-const ROLE_ICON = { T: "🛡️", H: "✚", D: "⚔️" };
+// Melee and Ranged split DPS; "D" is how older RUIN versions sign up.
+export const ROLE = { T: "Tank", H: "Healer", M: "Melee", R: "Ranged", D: "DPS" };
+// Button emoji must be ones Discord knows (✚ isn't). ❤️‍🩹 reads as healing
+// at a glance and stands out on a grey button.
+export const ROLE_ICON = { T: "🛡️", H: "❤️‍🩹", M: "⚔️", R: "🏹", D: "🗡️" };
 export const CLASS = {
   WARRIOR: "Warrior", PALADIN: "Paladin", HUNTER: "Hunter", ROGUE: "Rogue", PRIEST: "Priest",
   SHAMAN: "Shaman", MAGE: "Mage", WARLOCK: "Warlock", DRUID: "Druid", DEATHKNIGHT: "Death Knight",
@@ -24,8 +27,8 @@ const who = (s) => short(s.fn || s.n);
 
 export function eventMessage(ev, { ended = false } = {}) {
   const signups = Object.values(ev.signups || {});
-  const have = { T: 0, H: 0, D: 0 };
-  for (const s of signups) have[s.role]++;
+  const have = { T: 0, H: 0, M: 0, R: 0, D: 0 };
+  for (const s of signups) if (s.role in have) have[s.role]++;
 
   const lines = [];
   lines.push(`🕒 <t:${ev.at}:F> · <t:${ev.at}:R>`);
@@ -40,14 +43,26 @@ export function eventMessage(ev, { ended = false } = {}) {
   if (credits.length) lines.push("", credits.join(" · "));
   if (ev.madeBy && ev.madeBy.pending && !ended) lines.push("⏳ Joins RUIN Muster in game when an officer's RUIN Scribe next syncs.");
 
+  // need = [tanks, healers, damage]; needDps = [melee, ranged] when the poster split it
   const need = ev.need || [0, 0, 0];
-  const fields = ["T", "H", "D"].map((r, i) => {
-    const people = signups.filter((s) => s.role === r).sort((a, b) => (a.t || 0) - (b.t || 0));
-    const head = need[i] ? `${have[r]}/${need[i]}` : `${have[r]}`;
-    const names = people.slice(0, 25).map((s) => `${who(s)}${s.c ? ` *${CLASS[s.c] || plain(s.c)}*` : ""}${s.via === "discord" ? " 💬" : ""}`);
-    if (people.length > 25) names.push(`…and ${people.length - 25} more`);
-    return { name: `${ROLE_ICON[r]} ${ROLE[r]} ${head}`, value: names.join("\n") || "—", inline: true };
-  });
+  const split = Array.isArray(ev.needDps) ? ev.needDps : null;
+  const field = (roles, label, icon, want) => {
+    const people = signups.filter((s) => roles.includes(s.role)).sort((a, b) => (a.t || 0) - (b.t || 0));
+    const count = people.length;
+    const head = want ? `${count}/${want}` : `${count}`;
+    const names = people.slice(0, 25).map((s) => `${who(s)}${s.c ? ` *${CLASS[s.c] || plain(s.c)}*` : ""}${roles.length > 1 && ROLE[s.role] && s.role !== "D" ? ` (${ROLE[s.role].toLowerCase()})` : ""}${s.via === "discord" ? " 💬" : ""}`);
+    if (count > 25) names.push(`…and ${count - 25} more`);
+    return { name: `${icon} ${label} ${head}`, value: names.join("\n") || "—", inline: true };
+  };
+  const spacer = { name: "\u200b", value: "\u200b", inline: true };
+  const fields = [field(["T"], ROLE.T, ROLE_ICON.T, need[0]), field(["H"], ROLE.H, ROLE_ICON.H, need[1])];
+  if (!split && need[2]) {
+    // posted before the split, asking for damage as one number
+    fields.push(field(["M", "R", "D"], "DPS", ROLE_ICON.M, need[2]));
+  } else {
+    fields.push(spacer, field(["M"], ROLE.M, ROLE_ICON.M, split && split[0]), field(["R"], ROLE.R, ROLE_ICON.R, split && split[1]));
+    fields.push(have.D ? field(["D"], ROLE.D, ROLE_ICON.D, 0) : spacer);   // signed up as DPS on an older version
+  }
 
   if (ev.roster && Object.keys(ev.roster).length) {
     const groups = {};
@@ -74,8 +89,9 @@ export function eventMessage(ev, { ended = false } = {}) {
     }],
     components: ended ? [] : [{ type: 1, components: [
       { type: 2, style: 2, label: "Tank", emoji: { name: "🛡️" }, custom_id: `su:${ev.id}:T` },
-      { type: 2, style: 2, label: "Healer", emoji: { name: "➕" }, custom_id: `su:${ev.id}:H` },
-      { type: 2, style: 2, label: "DPS", emoji: { name: "⚔️" }, custom_id: `su:${ev.id}:D` },
+      { type: 2, style: 2, label: "Healer", emoji: { name: ROLE_ICON.H }, custom_id: `su:${ev.id}:H` },
+      { type: 2, style: 2, label: "Melee", emoji: { name: ROLE_ICON.M }, custom_id: `su:${ev.id}:M` },
+      { type: 2, style: 2, label: "Ranged", emoji: { name: ROLE_ICON.R }, custom_id: `su:${ev.id}:R` },
       { type: 2, style: 4, label: "Withdraw", custom_id: `su:${ev.id}:X` },
     ] }],
     allowed_mentions: { parse: [] },

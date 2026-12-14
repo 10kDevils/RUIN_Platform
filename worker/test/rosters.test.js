@@ -88,6 +88,6 @@ test("whole names by character ID, in any guild of the org; first names only for
   assert.equal(out.signups["Player-6926-00000003"].fn, undefined);
   assert.equal(out.byFull, "Asterion Sumarr", "the poster by their ID");
   const msg = eventMessage(out);
-  assert.match(msg.embeds[0].fields[2].value, /Abbey Road \*Priest\*/);
+  assert.match(msg.embeds[0].fields.find((f) => /DPS/.test(f.name)).value, /Abbey Road \*Priest\*/);
   assert.match(msg.embeds[0].footer.text, /^Posted by Asterion Sumarr <RUINOUS>/);
 });

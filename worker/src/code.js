@@ -132,6 +132,7 @@ export function payloadEvents(payload) {
       size: e[9], weekly: e[10] === 1, bg: e[16],
     };
     if (e[11] && typeof e[11] === "object") ev.need = [e[11][1], e[11][2], e[11][3]].map((n) => Number(n) || 0);
+    if (e[17] && typeof e[17] === "object") ev.needDps = [e[17][1], e[17][2]].map((n) => Number(n) || 0);
     if (typeof e[12] === "string") ev.rally = { zone: e[12] };
     ev.signups = {};
     for (const [guid, s] of Object.entries(e[13] || {})) {

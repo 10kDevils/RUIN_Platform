@@ -50,3 +50,14 @@ test("a code says which events made in Discord the game has (sn)", () => {
   const sn = Array.isArray(d.payload.sn) ? d.payload.sn : Object.values(d.payload.sn || {});
   assert.deepEqual(sn, ["D0123456789abcd0"]);
 });
+
+test("a code from a Muster with Melee and Ranged: the split and the sign-ups", () => {
+  const text = fs.readFileSync(new URL("./fixtures/split-code.txt", import.meta.url), "utf8");
+  const id = fs.readFileSync(new URL("./fixtures/split-code.txt.expect", import.meta.url), "utf8").trim();
+  const d = decodeCode(text);
+  assert.ok(!d.error, d.error);
+  const ev = cleanEvent(payloadEvents(d.payload).find((e) => e.id === id));
+  assert.deepEqual(ev.need, [1, 1, 3]);
+  assert.deepEqual(ev.needDps, [2, 1]);
+  assert.deepEqual(Object.values(ev.signups).map((s) => s.role).sort(), ["M", "R"]);
+});

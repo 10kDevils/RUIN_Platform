@@ -88,7 +88,7 @@ check(!all.some((m) => /Ony/.test(m.content || "")), "and no new reminder for it
   await wait(800);
   let msgs = await (await fetch(fake + "/_messages")).json();
   const post = () => msgs.find((m) => m.embeds && m.embeds[0].title === "Blackwing Lair");
-  check(post() && post().components?.[0]?.components?.length === 4, "event posts have Tank / Healer / DPS / Withdraw buttons");
+  check(post() && post().components?.[0]?.components?.map((b) => b.label).join("/") === "Tank/Healer/Melee/Ranged/Withdraw", "event posts have Tank / Healer / Melee / Ranged / Withdraw buttons");
   const tokens = [];
   const click = (roleBtn, roles = ["r-test"], uid = "77") => { const token = "t" + Math.random().toString(36).slice(2); tokens.push(token);
     return send({ type: 3, token, guild_id: "680969721348227075",
@@ -122,6 +122,16 @@ check(!all.some((m) => /Ony/.test(m.content || "")), "and no new reminder for it
   msgs = await (await fetch(fake + "/_messages")).json();
   const dps = post()?.embeds[0].fields.find((f) => /DPS/.test(f.name));
   check(dps && /Asterion/.test(dps.value) && !/💬/.test(dps.value), "a newer choice made in game wins over the Discord one");
+  await new Promise((res) => setTimeout(res, 1100));
+  r = await click("R");
+  check(/Signed up \*\*Asterion Sumarr\*\* as \*\*Ranged\*\*/.test(r.json?.data?.content || ""), "Ranged from Discord");
+  await wait(1200);
+  msgs = await (await fetch(fake + "/_messages")).json();
+  const ranged = post()?.embeds[0].fields.find((f) => /Ranged/.test(f.name));
+  check(ranged && /Asterion Sumarr \*Priest\* 💬/.test(ranged.value) && !post()?.embeds[0].fields.some((f) => /DPS/.test(f.name)), "shows under Ranged (and the old DPS sign-up is replaced)");
+  r = await click("D");
+  check(/DPS is now Melee or Ranged/.test(r.json?.data?.content || ""), "a DPS button on a post not yet updated says to pick Melee or Ranged");
+  await new Promise((res) => setTimeout(res, 1100));
   await new Promise((res) => setTimeout(res, 1100));
   r = await click("X");
   await wait(1200);

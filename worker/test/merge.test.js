@@ -56,3 +56,44 @@ test("Discord text strips WoW escapes and can't ping", () => {
   assert.match(msg.embeds[0].fields[0].value, /Tyler \*Mage\*/);
   assert.deepEqual(msg.allowed_mentions, { parse: [] });
 });
+
+const fieldNamed = (msg, re) => msg.embeds[0].fields.find((f) => re.test(f.name));
+
+test("Melee and Ranged: buttons, columns and what each event asks for", () => {
+  const msg = eventMessage(ev({ need: [2, 3, 5], needDps: [2, 3], signups: {
+    a: s("Tyler", "T", 1), b: s("Hana", "H", 2), c: s("Mel", "M", 3), d: s("Ray", "R", 4), e: s("Rob", "R", 5),
+  } }));
+  const buttons = msg.components[0].components;
+  assert.deepEqual(buttons.map((b) => b.label), ["Tank", "Healer", "Melee", "Ranged", "Withdraw"]);
+  assert.deepEqual(buttons.map((b) => b.emoji?.name), ["🛡️", "❤️‍🩹", "⚔️", "🏹", undefined]);
+  assert.deepEqual(buttons.slice(0, 4).map((b) => b.custom_id.slice(-1)), ["T", "H", "M", "R"]);
+  assert.match(fieldNamed(msg, /Healer/).name, /^❤️‍🩹 Healer 1\/3$/);
+  assert.match(fieldNamed(msg, /Melee/).name, /^⚔️ Melee 1\/2$/);
+  assert.match(fieldNamed(msg, /Ranged/).name, /^🏹 Ranged 2\/3$/);
+  assert.match(fieldNamed(msg, /Ranged/).value, /Ray[\s\S]*Rob/);
+  assert.equal(fieldNamed(msg, /DPS/), undefined, "no DPS column without old-style sign-ups");
+  // two rows of two: Tank, Healer / Melee, Ranged
+  assert.deepEqual(msg.embeds[0].fields.map((f) => f.name.replace(/ .*/, "")), ["🛡️", "❤️‍🩹", "\u200b", "⚔️", "🏹", "\u200b"]);
+});
+
+test("events posted before the split: damage as one column, naming who's melee or ranged", () => {
+  const msg = eventMessage(ev({ need: [1, 1, 3], signups: { c: s("Mel", "M", 3), d: s("Ray", "R", 4), e: s("Old", "D", 5) } }));
+  const dps = fieldNamed(msg, /DPS/);
+  assert.match(dps.name, /DPS 3\/3$/);
+  assert.match(dps.value, /Mel \*Mage\* \(melee\)/);
+  assert.match(dps.value, /Ray \*Mage\* \(ranged\)/);
+  assert.match(dps.value, /Old \*Mage\*$/m);
+  assert.equal(fieldNamed(msg, /Melee/), undefined);
+});
+
+test("DPS sign-ups from older versions get their own column", () => {
+  const msg = eventMessage(ev({ signups: { c: s("Mel", "M", 3), e: s("Old", "D", 5) } }));
+  assert.match(fieldNamed(msg, /Melee/).name, /Melee 1$/);
+  assert.match(fieldNamed(msg, /DPS/).value, /Old/);
+});
+
+test("cleanEvent keeps Melee and Ranged sign-ups and the split", () => {
+  const c = cleanEvent(ev({ need: [1, 1, 3], needDps: [1, 2, 9], signups: { a: s("A", "M", 1), b: s("B", "R", 2), c: s("C", "Z", 3) } }));
+  assert.deepEqual(Object.keys(c.signups).sort(), ["a", "b"]);
+  assert.deepEqual(c.needDps, [1, 2]);
+});

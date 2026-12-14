@@ -64,11 +64,12 @@ export function cleanEvent(e) {
     bg: typeof e.bg === "string" && /^Player-\d+-[0-9A-Fa-f]+$/.test(e.bg) ? e.bg.slice(0, 32) : undefined,
   };
   if (Array.isArray(e.need)) out.need = e.need.slice(0, 3).map((n) => num(n) || 0);
+  if (Array.isArray(e.needDps)) out.needDps = e.needDps.slice(0, 2).map((n) => num(n) || 0);
   if (e.rally && typeof e.rally === "object") out.rally = { zone: str(e.rally.zone, 40) || "" };
   out.signups = {};
   if (e.signups && typeof e.signups === "object") {
     for (const [g, s] of Object.entries(e.signups)) {
-      if (!s || typeof s !== "object" || !["T", "H", "D"].includes(s.role)) continue;
+      if (!s || typeof s !== "object" || !["T", "H", "M", "R", "D"].includes(s.role)) continue;
       out.signups[g.slice(0, 64)] = { n: str(s.n, 48) || "?", gu: str(s.gu, 48), c: str(s.c, 16), role: s.role, t: num(s.t) || 0, sr: str(s.sr, 120) };
     }
   }
