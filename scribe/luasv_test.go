@@ -150,6 +150,8 @@ func TestInboxLua(t *testing.T) {
 	d := &inboxData{S: []inboxEntry{
 		{E: "ev1", G: "Player-1-0001", N: `Æther "Q" Bob`, C: "PRIEST", Gu: "RUIN", R: "H", T: 1797200000},
 		{E: "ev1", G: "Player-1-0002", N: "Line\nBreak", C: "", Gu: "", R: "X", T: 1797200001},
+	}, Ev: []inboxEvent{
+		{ID: "D0123456789abcde", Title: `Molten "Core"`, Kind: "Raid", At: 1797300000, By: "Kaelen Dawnstrider", BG: "Player-9-0000BBBB", Gu: "RUINOUS", T: 1797200100, Desc: "Bring fire resist", Size: 40},
 	}}
 	out := string(inboxLua(d))
 	if !strings.Contains(out, `n = "Æther \"Q\" Bob"`) || !strings.Contains(out, `n = "Line\nBreak"`) || !strings.Contains(out, `r = "X"`) {
@@ -167,6 +169,23 @@ func TestInboxLua(t *testing.T) {
 	s := vars["RUIN_DiscordInbox"].(map[string]any)["s"].([]any)
 	if len(s) != 2 || s[0].(map[string]any)["n"] != `Æther "Q" Bob` {
 		t.Fatalf("%v", s)
+	}
+	ev := vars["RUIN_DiscordInbox"].(map[string]any)["ev"].([]any)
+	e := ev[0].(map[string]any)
+	if len(ev) != 1 || e["title"] != `Molten "Core"` || e["by"] != "Kaelen Dawnstrider" || e["size"] != float64(40) || e["at"] != float64(1797300000) {
+		t.Fatalf("%v", ev)
+	}
+}
+
+func TestReadSeen(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "RUIN_Muster.lua")
+	os.WriteFile(p, []byte(`RUIN_MusterDB = { ["events"] = {}, ["discordSeen"] = { ["D0123456789abcde"] = 1797200100, ["Dfedcba987654321"] = 1797200200 } }`), 0o644)
+	got := readSeen(p)
+	if len(got) != 2 || got[0] != "D0123456789abcde" {
+		t.Fatalf("%v", got)
+	}
+	if readSeen(filepath.Join(t.TempDir(), "missing.lua")) != nil {
+		t.Fatal("a missing file reads as nothing")
 	}
 }
 

@@ -13,9 +13,10 @@ import { SCHEMA } from "./schema.js";
 import { interactions, registerCommands } from "./interactions.js";
 import { applyRosters, syncRosters, fullNames } from "./rosters.js";
 import { expireReplies } from "./replies.js";
+import { syncScheduled, extrasFor, pendingForGame, markSeen, pendingIds } from "./events.js";
 import { applyLinkClaims, withDiscord, discordRowsFor, inbox } from "./signups.js";
 
-const VERSION = "0.1.12";
+const VERSION = "0.1.13";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 
@@ -63,7 +64,7 @@ async function ingest(req, env, ctx) {
   const snap = Math.floor(Number(body.snap));
   if (!snap || snap > now() + 300) return json({ error: "bad snap time" }, 400);
   if (!Array.isArray(body.events) || body.events.length > MAX_EVENTS) return json({ error: "events must be a list" }, 400);
-  const r = await applySnapshot(env, scribe, snap, body.events, { defer: (p) => ctx.waitUntil(p.catch((e) => console.error(e))) });
+  const r = await applySnapshot(env, scribe, snap, body.events, { seen: body.seen, defer: (p) => ctx.waitUntil(p.catch((e) => console.error(e))) });
   if (r.ignored) {
     if (Array.isArray(body.links)) { try { await applyLinkClaims(env, body.links); } catch (e) { console.error(e); } }
     return json({ ok: true, ignored: r.ignored });
@@ -82,7 +83,7 @@ async function ingest(req, env, ctx) {
 // One source's full list of upcoming events, from a Scribe upload or a
 // /muster sync paste. Events it held before and no longer holds were deleted
 // in game; the newest word among sources wins (merge.js).
-export async function applySnapshot(env, scribe, snap, rawEvents, { defer } = {}) {
+export async function applySnapshot(env, scribe, snap, rawEvents, { defer, seen } = {}) {
   if (scribe.last_snap && snap <= scribe.last_snap) return { ignored: "not newer than the last upload" };
   const events = new Map();
   for (const raw of rawEvents.slice(0, MAX_EVENTS)) { const ev = cleanEvent(raw); if (ev) events.set(ev.id, ev); }
@@ -92,7 +93,12 @@ export async function applySnapshot(env, scribe, snap, rawEvents, { defer } = {}
   // every source holds the whole org's events, so any upcoming event missing
   // from this list was deleted in game, even if this source never sent it before
   const live = (await env.DB.prepare("SELECT id FROM events WHERE alive = 1 AND at > ?").bind(now() - KEEP_AFTER).all()).results.map((r) => r.id);
-  const missing = live.filter((id) => !events.has(id) && !dropped.includes(id));
+  // Discord-made events count as in the game once a list from the game holds
+  // them or Muster says it added them; before that, a list without one isn't
+  // a deletion (the game just doesn't have it yet)
+  await markSeen(env, [...events.keys(), ...(Array.isArray(seen) ? seen : [])]);
+  const pending = await pendingIds(env);
+  const missing = live.filter((id) => !events.has(id) && !dropped.includes(id) && !pending.has(id));
 
   const stmts = [];
   for (const id of dropped) {
@@ -124,7 +130,7 @@ async function scribeInbox(req, env) {
   const token = bearer(req);
   const scribe = token && await env.DB.prepare("SELECT id FROM scribes WHERE token_hash = ? AND revoked = 0").bind(await sha256(token)).first();
   if (!scribe) return json({ error: "unknown or revoked token" }, 401);
-  return json(await inbox(env, KEEP_AFTER));
+  return json({ ...(await inbox(env, KEEP_AFTER)), ev: await pendingForGame(env, KEEP_AFTER) });
 }
 
 // Recompute the merged record for these event ids; returns those that changed.
@@ -164,12 +170,25 @@ async function remerge(env, ids) {
 // ---------------------------------------------------------------------------
 // Discord mirror
 // ---------------------------------------------------------------------------
-async function messageFor(env, row) {
+async function shownEvent(env, row) {
   const ev = await fullNames(env, withDiscord(JSON.parse(row.data), await discordRowsFor(env, row.id)));
+  return { ...ev, ...(await extrasFor(env, row.id)) };
+}
+function messageFor(row, ev) {
   return eventMessage(ev, { ended: now() >= row.at + KEEP_AFTER });
 }
 
+// The event's post, then its Discord event. What they show (whole names from
+// every roster, Discord sign-ups, picture) is worked out once for both.
 async function syncOne(env, discord, row) {
+  const ev = row.alive ? await shownEvent(env, row) : null;
+  const messageId = await syncPost(env, discord, row, ev);
+  // the matching Discord event; its problems never hold up the post
+  try { await syncScheduled(env, { ...row, message_id: messageId }, ev); } catch (e) { console.error(e); }
+}
+
+// Returns the post's message id (null once deleted).
+async function syncPost(env, discord, row, ev) {
   if (!row.alive) {
     // deleted in game: its post and any reminder go too
     if (row.message_id) await discord.remove(row.message_id);
@@ -179,12 +198,12 @@ async function syncOne(env, discord, row) {
       env.DB.prepare("UPDATE events SET message_id = NULL, posted_hash = NULL WHERE id = ?").bind(row.id),
       env.DB.prepare("DELETE FROM reminders WHERE event_id = ?").bind(row.id),
     ]);
-    return;
+    return null;
   }
-  const msg = await messageFor(env, row);
+  const msg = messageFor(row, ev);
   const hash = await sha256(JSON.stringify(msg));
-  if (row.message_id && row.posted_hash === hash) return;
-  if (!row.message_id && now() >= row.at + KEEP_AFTER) return;   // never post an event that already ended
+  if (row.message_id && row.posted_hash === hash) return row.message_id;
+  if (!row.message_id && now() >= row.at + KEEP_AFTER) return null;   // never post an event that already ended
   let id = row.message_id;
   if (id) {
     const r = await discord.edit(id, msg);
@@ -192,6 +211,7 @@ async function syncOne(env, discord, row) {
   }
   if (!id) id = (await discord.post(msg)).id;
   await env.DB.prepare("UPDATE events SET message_id = ?, posted_hash = ? WHERE id = ?").bind(id, hash, row.id).run();
+  return id;
 }
 
 async function syncDiscord(env, ids) {
@@ -236,6 +256,9 @@ async function scheduled(env) {
     env.DB.prepare("DELETE FROM copies WHERE event_id IN (SELECT id FROM events WHERE at < ?)").bind(cutoff),
     env.DB.prepare("DELETE FROM removals WHERE event_id IN (SELECT id FROM events WHERE at < ?)").bind(cutoff),
     env.DB.prepare("DELETE FROM reminders WHERE event_id IN (SELECT id FROM events WHERE at < ?)").bind(cutoff),
+    env.DB.prepare("DELETE FROM devents WHERE event_id IN (SELECT id FROM events WHERE at < ?)").bind(cutoff),
+    env.DB.prepare("DELETE FROM sched WHERE event_id IN (SELECT id FROM events WHERE at < ?)").bind(cutoff),
+    env.DB.prepare("DELETE FROM images WHERE event_id IN (SELECT id FROM events WHERE at < ?)").bind(cutoff),
     env.DB.prepare("DELETE FROM events WHERE at < ?").bind(cutoff),
   ]);
 }
@@ -289,11 +312,14 @@ export default {
     try {
       if (path === "/health") {
         const cmd = await env.DB.prepare("SELECT v FROM settings WHERE k = 'commands_v'").first();
-        return json({ ok: true, version: VERSION, discord: new Discord(env).ready, commands: Boolean(cmd), interactions: Boolean(env.DISCORD_PUBLIC_KEY), rosters: Boolean(env.ROSTER_CHANNEL_ID) });
+        const se = await env.DB.prepare("SELECT v FROM settings WHERE k = 'sched_error'").first();
+        let discordEvents = true;
+        try { const e = se && JSON.parse(se.v); if (e) discordEvents = e.why; } catch { /* fine */ }
+        return json({ ok: true, version: VERSION, discord: new Discord(env).ready, commands: Boolean(cmd), interactions: Boolean(env.DISCORD_PUBLIC_KEY), rosters: Boolean(env.ROSTER_CHANNEL_ID), discordEvents });
       }
       if (path === "/ingest" && req.method === "POST") return await ingest(req, env, ctx);
       if (path === "/discord-signups" && req.method === "GET") return await scribeInbox(req, env);
-      if (path === "/interactions" && req.method === "POST") return await interactions(req, env, ctx, { applySnapshot, syncDiscord, keepAfter: KEEP_AFTER });
+      if (path === "/interactions" && req.method === "POST") return await interactions(req, env, ctx, { applySnapshot, syncDiscord, remerge, keepAfter: KEEP_AFTER });
       if (path.startsWith("/admin/")) return await admin(req, env, path);
       return json({ error: "not found" }, 404);
     } catch (e) {

@@ -1,16 +1,20 @@
 // Discord slash commands, answered over HTTP (no always-on bot connection).
-//   /muster sync   opens a box to paste RUIN Muster's "Copy for Discord" code;
-//                  RUIN Herald then updates every event post from it.
+//   /muster sync      opens a box to paste RUIN Muster's "Copy for Discord" code;
+//                     RUIN Herald then updates every event post from it.
+//   /link-character   links a Discord account to a WoW character.
+//   /event create     makes an event from Discord; /event image sets its
+//                     picture (events.js).
 // Discord sends each interaction to POST /interactions, signed with the
 // application's Ed25519 key; anything unsigned is refused.
 // Who can use it: Manage Server by default. Server admins can give it to a
 // role in Server Settings > Integrations > RUIN Herald.
 
 import { trackReply } from "./replies.js";
+import { EVENT_COMMAND, createEvent, imageCommand, autocomplete } from "./events.js";
 import { decodeCode, payloadEvents } from "./code.js";
 import { hasSignupRole, issueCode, linkOf, recordSignup, applyLinkClaims } from "./signups.js";
 
-export const COMMANDS_VERSION = "2";
+export const COMMANDS_VERSION = "3";
 export const COMMANDS = [{
   name: "muster",
   description: "RUIN Muster events",
@@ -25,7 +29,7 @@ export const COMMANDS = [{
   type: 1,
   contexts: [0],
   integration_types: [0],
-}];
+}, EVENT_COMMAND];
 
 const EPHEMERAL = 64;
 const PARTS = 5;
@@ -104,7 +108,7 @@ export async function handlePaste(env, interaction, { applySnapshot }) {
       .map((x) => ({ c: x[1], n: x[2], g: x[3], cl: x[4], gu: x[5], t: x[6] }));
     await applyLinkClaims(env, claims);
   }
-  const r = await applySnapshot(env, scribe, Math.floor(p.t), payloadEvents(p));
+  const r = await applySnapshot(env, scribe, Math.floor(p.t), payloadEvents(p), { seen: Array.isArray(p.sn) ? p.sn : (p.sn && typeof p.sn === "object" ? Object.values(p.sn) : []) });
   if (r.ignored) return "ℹ️ Already up to date: you've synced this code, or a newer one, before. Press Copy for Discord again for a fresh code.";
   const from = typeof p.by === "string" ? p.by.split("-")[0] : "Muster";
   let msg = `✅ Synced ${r.events} upcoming event${r.events === 1 ? "" : "s"} from ${from}'s RUIN Muster (copied ${ago(nowS - p.t)}). `;
@@ -138,6 +142,26 @@ export async function interactions(req, env, ctx, deps) {
   if (i.type === 2 && i.data && i.data.name === "link-character") {
     ctx.waitUntil(trackReply(env, i, "link").catch((e) => console.error(e)));
     return reply({ type: 4, data: { content: await linkReply(env, i), flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
+  }
+  if (i.type === 4 && i.data && i.data.name === "event") {           // suggestions while typing
+    let choices = [];
+    try { choices = await autocomplete(env, i); } catch (e) { console.error(e); }
+    return reply({ type: 8, data: { choices } });
+  }
+  if (i.type === 2 && i.data && i.data.name === "event") {
+    const sub = (i.data.options || [])[0];
+    if (sub && (sub.name === "create" || sub.name === "image")) {
+      // answer within Discord's 3 seconds, then do the work and fill in the reply
+      const topic = sub.name === "create" ? "event-create" : "image:" + String((sub.options || []).find((o) => o.name === "event")?.value || "");
+      ctx.waitUntil(trackReply(env, i, topic).catch((e) => console.error(e)));
+      ctx.waitUntil((async () => {
+        let msg;
+        try { msg = sub.name === "create" ? await createEvent(env, i, sub, deps) : await imageCommand(env, i, sub, deps); }
+        catch (e) { console.error(e); msg = "❌ Something went wrong on RUIN's server. Try again in a minute."; }
+        await editOriginal(env, i.token, msg).catch((e) => console.error(e));
+      })());
+      return reply({ type: 5, data: { flags: EPHEMERAL } });
+    }
   }
   if (i.type === 3 && i.data && /^su:/.test(i.data.custom_id || "")) {
     const content = await signupButton(env, i, ctx, deps);

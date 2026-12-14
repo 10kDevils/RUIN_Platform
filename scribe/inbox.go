@@ -1,9 +1,11 @@
 package main
 
-// Discord sign-ups into the game. RUIN Herald keeps the sign-ups made with
-// its buttons; the Scribe fetches them every couple of minutes and writes
-// them into RUIN Muster's DiscordInbox.lua, which the game reads at login and
-// on a reload. Link claims (/muster link CODE) go the other way, with uploads.
+// Discord into the game. RUIN Herald keeps the sign-ups made with its buttons
+// and the events made with /event create; the Scribe fetches them every
+// couple of minutes and writes them into RUIN Muster's DiscordInbox.lua,
+// which the game reads at login and on a reload. Link claims (/muster link
+// CODE) and which Discord events Muster has taken in (discordSeen) go the
+// other way, with uploads.
 
 import (
 	"bytes"
@@ -31,9 +33,46 @@ type inboxEntry struct {
 	T  int64  `json:"t"`
 }
 
+// An event made in Discord, for RUIN Muster to add.
+type inboxEvent struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Kind  string `json:"kind"`
+	At    int64  `json:"at"`
+	By    string `json:"by"`
+	BG    string `json:"bg"`
+	Gu    string `json:"gu"`
+	T     int64  `json:"t"`
+	Desc  string `json:"desc"`
+	Size  int    `json:"size"`
+}
+
 type inboxData struct {
-	T int64        `json:"t"`
-	S []inboxEntry `json:"s"`
+	T  int64        `json:"t"`
+	S  []inboxEntry `json:"s"`
+	Ev []inboxEvent `json:"ev"`
+}
+
+// Discord-made events RUIN Muster has added (RUIN_MusterDB.discordSeen), so
+// RUIN Herald knows the game has them: from then on, an upload without one
+// means it was deleted in game.
+func readSeen(path string) []string {
+	src, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	vars, err := ParseSavedVariables(src)
+	if err != nil {
+		return nil
+	}
+	db, _ := vars["RUIN_MusterDB"].(map[string]any)
+	seen, _ := db["discordSeen"].(map[string]any)
+	out := make([]string, 0, len(seen))
+	for id := range seen {
+		out = append(out, id)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // Link claims saved by RUIN Muster (RUIN_MusterDB.linkClaims), for RUIN Herald.
@@ -110,12 +149,18 @@ func inboxLua(d *inboxData) []byte {
 		return d.S[i].G < d.S[j].G
 	})
 	var b bytes.Buffer
-	b.WriteString("-- Sign-ups made in Discord, written by the RUIN Scribe. The game reads this\n")
-	b.WriteString("-- at login and on a reload; RUIN Muster adds them to its events. Safe to delete.\n")
+	b.WriteString("-- Sign-ups and events made in Discord, written by the RUIN Scribe. The game\n")
+	b.WriteString("-- reads this at login and on a reload; RUIN Muster adds them. Safe to delete.\n")
 	fmt.Fprintf(&b, "RUIN_DiscordInbox = {\n\tt = %d,\n\ts = {\n", d.T)
 	for _, e := range d.S {
 		fmt.Fprintf(&b, "\t\t{ e = %s, g = %s, n = %s, c = %s, gu = %s, r = %s, t = %d },\n",
 			luaString(e.E), luaString(e.G), luaString(e.N), luaString(e.C), luaString(e.Gu), luaString(e.R), e.T)
+	}
+	b.WriteString("\t},\n\tev = {\n")
+	sort.Slice(d.Ev, func(i, j int) bool { return d.Ev[i].ID < d.Ev[j].ID })
+	for _, e := range d.Ev {
+		fmt.Fprintf(&b, "\t\t{ id = %s, title = %s, kind = %s, at = %d, by = %s, bg = %s, gu = %s, t = %d, desc = %s, size = %d },\n",
+			luaString(e.ID), luaString(e.Title), luaString(e.Kind), e.At, luaString(e.By), luaString(e.BG), luaString(e.Gu), e.T, luaString(e.Desc), e.Size)
 	}
 	b.WriteString("\t},\n}\n")
 	return b.Bytes()
@@ -157,7 +202,7 @@ func writeInbox(c *Config, files []string) (int, error) {
 		if err := os.Rename(tmp, p); err != nil {
 			return 0, err
 		}
-		logf("Wrote %d Discord sign-up(s) for RUIN Muster (%s).", len(d.S), shortPath(p))
+		logf("Wrote %d Discord sign-up(s) and %d event(s) for RUIN Muster (%s).", len(d.S), len(d.Ev), shortPath(p))
 	}
 	return len(d.S), nil
 }

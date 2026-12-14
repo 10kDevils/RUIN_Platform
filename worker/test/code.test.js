@@ -42,3 +42,11 @@ test("djb2 matches RUIN Core's ns.Hash", () => {
 test("LZW rejects a code that points past its dictionary", () => {
   assert.throws(() => unlzw(Uint8Array.from([0xff, 0xff, 0xff, 0xff])), /damaged/);
 });
+
+test("a code says which events made in Discord the game has (sn)", () => {
+  const text = fs.readFileSync(new URL("./fixtures/seen-code.txt", import.meta.url), "utf8");
+  const d = decodeCode(text);
+  assert.ok(!d.error, d.error);
+  const sn = Array.isArray(d.payload.sn) ? d.payload.sn : Object.values(d.payload.sn || {});
+  assert.deepEqual(sn, ["D0123456789abcd0"]);
+});

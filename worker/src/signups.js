@@ -65,26 +65,37 @@ function listNames(names) {
 }
 
 export async function hasSignupRole(env, interaction) {
-  const names = roleNames(env);
+  return hasRole(env, interaction, roleNames(env), "sign up");
+}
+
+// Roles that may create events in Discord and add their images.
+export function eventRoleNames(env) {
+  return String(env.EVENT_ROLES || "").split(",").map((r) => r.trim()).filter(Boolean);
+}
+
+// Does the member who sent this interaction hold one of these roles (by name)?
+// Role names are looked up once per 10 minutes per server.
+export async function hasRole(env, interaction, names, action) {
   if (!names.length) return { ok: true };
   const want = names.map((n) => n.toLowerCase());
   const gid = interaction.guild_id;
   const key = "roles:" + gid;
-  let ids = null;
+  let all = null;
   const cached = await env.DB.prepare("SELECT v FROM settings WHERE k = ?").bind(key).first();
   if (cached) {
-    try { const c = JSON.parse(cached.v); if (c.t > now() - ROLE_CACHE && c.want === want.join("|")) ids = c.ids; } catch { /* refetch */ }
+    try { const c = JSON.parse(cached.v); if (c.t > now() - ROLE_CACHE && Array.isArray(c.all)) all = c.all; } catch { /* refetch */ }
   }
-  if (!ids) {
+  if (!all) {
     const base = env.DISCORD_API || "https://discord.com/api/v10";
     const res = await fetch(`${base}/guilds/${gid}/roles`, { headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` } });
     if (!res.ok) return { ok: false, why: "RUIN Herald couldn't check your roles right now. Try again in a minute." };
-    ids = (await res.json()).filter((r) => want.includes(String(r.name).trim().toLowerCase())).map((r) => r.id);
-    await env.DB.prepare("INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)").bind(key, JSON.stringify({ t: now(), ids, want: want.join("|") })).run();
+    all = (await res.json()).map((r) => ({ id: r.id, name: String(r.name).trim().toLowerCase() }));
+    await env.DB.prepare("INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)").bind(key, JSON.stringify({ t: now(), all })).run();
   }
-  if (!ids.length) return { ok: false, why: `This server has no ${listNames(names.map((n) => `"${n}"`))} role, so nobody can sign up here yet.` };
+  const ids = all.filter((r) => want.includes(r.name)).map((r) => r.id);
+  if (!ids.length) return { ok: false, why: `This server has no ${listNames(names.map((n) => `"${n}"`))} role, so nobody can ${action} here yet.` };
   const roles = (interaction.member && interaction.member.roles) || [];
-  return roles.some((r) => ids.includes(r)) ? { ok: true } : { ok: false, why: `Only members with the ${listNames(names)} role can sign up here.` };
+  return roles.some((r) => ids.includes(r)) ? { ok: true } : { ok: false, why: `Only members with the ${listNames(names)} role can ${action} here.` };
 }
 
 export async function recordSignup(env, eventId, link, role) {

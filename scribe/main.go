@@ -31,7 +31,7 @@ import (
 	"time"
 )
 
-const version = "0.1.6"
+const version = "0.1.7"
 
 // WoW names a saved file after the addon (RUIN_Muster), not the variable in it (RUIN_MusterDB).
 const svName = "RUIN_Muster.lua"
@@ -341,6 +341,9 @@ func upload(c *Config, path string, mtime time.Time) (*uploadResult, error) {
 	}
 	if links := readLinks(path); len(links) > 0 {
 		payload["links"] = links
+	}
+	if seen := readSeen(path); len(seen) > 0 {
+		payload["seen"] = seen
 	}
 	body, _ := json.Marshal(payload)
 	req, _ := http.NewRequest("POST", strings.TrimRight(c.Server, "/")+"/ingest", bytes.NewReader(body))

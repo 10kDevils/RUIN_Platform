@@ -1,0 +1,155 @@
+// End-to-end: events made in Discord, matching Discord events, and pictures.
+// A local Worker (wrangler dev --test-scheduled) + test/fake-discord.mjs.
+// Run: node test/e2e-events.mjs <worker url> <fake discord url> <private key file>
+import fs from "node:fs";
+import crypto from "node:crypto";
+import { parseWhen } from "../src/when.js";
+
+const [worker, fake, keyFile] = process.argv.slice(2);
+const priv = crypto.createPrivateKey(fs.readFileSync(keyFile, "utf8"));
+let pass = 0, fail = 0;
+const check = (c, l) => { if (c) { pass++; console.log("  ok   " + l); } else { fail++; console.log("  FAIL " + l); } };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const G = "680969721348227075";
+const nowS = () => Math.floor(Date.now() / 1000);
+const MANAGE_EVENTS = String(1n << 33n);
+
+async function send(obj) {
+  const body = JSON.stringify(obj);
+  const ts = String(nowS());
+  const sig = crypto.sign(null, Buffer.from(ts + body), priv).toString("hex");
+  const res = await fetch(worker + "/interactions", { method: "POST", body, headers: { "Content-Type": "application/json", "X-Signature-Timestamp": ts, "X-Signature-Ed25519": sig } });
+  return res.json();
+}
+const member = (id, roles, permissions = "0") => ({ user: { id, username: "user" + id, global_name: "Member " + id }, roles, permissions });
+const tok = () => "t" + crypto.randomUUID().replace(/-/g, "");
+async function replyOf(token) {
+  for (let k = 0; k < 40; k++) {
+    const r = await (await fetch(fake + "/_reply/" + token)).json();
+    if (r.content) return r.content;
+    await wait(150);
+  }
+  return "";
+}
+// /event <sub> as `m`; returns the deferred reply's final text
+async function event(sub, options, m, resolved) {
+  const token = tok();
+  const first = await send({ type: 2, token, guild_id: G, member: m, data: { name: "event", options: [{ type: 1, name: sub, options }], resolved } });
+  if (first.type !== 5) return "(not deferred: " + JSON.stringify(first) + ")";
+  return replyOf(token);
+}
+const o = (name, value) => ({ name, value });
+const messages = async () => (await (await fetch(fake + "/_messages")).json());
+const scheduled = async () => (await (await fetch(fake + "/_sched")).json());
+const postOf = (msgs, title) => msgs.find((m) => m.embeds && m.embeds[0].title === title);
+
+const admin = { Authorization: "Bearer adminsecret", "Content-Type": "application/json" };
+const sc = await (await fetch(worker + "/admin/scribes", { method: "POST", headers: admin, body: JSON.stringify({ name: "Officer PC" }) })).json();
+let lastSnap = nowS() - 100;
+const up = (body) => { lastSnap = Math.max(lastSnap + 1, body.snap || nowS()); return fetch(worker + "/ingest", { method: "POST", headers: { Authorization: "Bearer " + sc.token, "Content-Type": "application/json" }, body: JSON.stringify({ events: [], ...body, snap: lastSnap }) }).then((r) => r.json()); };
+const inbox = async () => (await fetch(worker + "/discord-signups", { headers: { Authorization: "Bearer " + sc.token } })).json();
+
+const kaelen = member("77", ["r-vip"]);
+const other = member("88", ["r-vip"]);
+const mod = member("99", ["r-vip"], MANAGE_EVENTS);
+const stranger = member("55", []);
+
+console.log("Who may create");
+let r = await event("create", [o("title", "Molten Core"), o("date", "tomorrow"), o("time", "8pm")], stranger);
+check(/Only members with the .*VIP.* role can create events/.test(r), "without an event role: refused");
+r = await event("create", [o("title", "Molten Core"), o("date", "tomorrow"), o("time", "8pm")], kaelen);
+const code = (r.match(/\/muster link ([A-Z0-9]{6})/) || [])[1];
+check(code && /posted in RUIN Muster by your character/.test(r), "not linked: told to link first, with a code");
+await up({ links: [{ c: code, n: "Kaelen Dawnstrider", g: "Player-9-0000BBBB", cl: "MAGE", gu: "RUINOUS", t: nowS() }] });
+
+console.log("Making an event");
+r = await event("create", [o("title", "Molten Core"), o("date", "today"), o("time", "12am"), o("timezone", "America/New_York")], kaelen);
+check(/has already passed/.test(r), "a time that has passed is refused");
+const want = parseWhen("tomorrow", "8pm", "America/New_York").at;
+const img = { att1: { id: "att1", filename: "mc.png", url: fake + "/_img/cover.png", content_type: "image/png", size: 70 } };
+r = await event("create", [o("title", "Molten Core"), o("date", "tomorrow"), o("time", "8pm"), o("timezone", "America/New_York"), o("type", "Raid"), o("size", "40"), o("description", "Bring fire resist"), o("image", "att1")], kaelen, { attachments: img });
+check(r.includes(`✅ Made **Molten Core**: <t:${want}:F>`) && /US Eastern/.test(r), "made, at 8pm US Eastern tomorrow");
+check(/Posted by \*\*Kaelen Dawnstrider\*\*/.test(r), "posted in Muster by the member's linked character");
+check(/Picture added/.test(r), "with its picture");
+await wait(800);
+let msgs = await messages();
+let post = postOf(msgs, "Molten Core");
+const d = post?.embeds[0].description || "";
+check(post && /Made in Discord by <@77>/.test(d) && /Picture by <@77>/.test(d), "the post says who made it and who added the picture");
+check(/Joins RUIN Muster in game/.test(d), "and that the game doesn't have it yet");
+check(/^https:\/\/cdn\.discordapp\.com\/guild-events\/s\d+\/h[0-9a-f]+\.png/.test(post?.embeds[0].image?.url || ""), "the picture shows on the post");
+check(post?.components?.[0]?.components?.length === 4, "with sign-up buttons");
+let se = (await scheduled()).find((x) => x.name === "Molten Core");
+check(se && se.scheduled_start_time === new Date(want * 1000).toISOString() && se.scheduled_end_time === new Date((want + 3 * 3600) * 1000).toISOString(), "a matching Discord event, 3 hours for a raid");
+check(se && se.image && se.entity_type === 3 && /Bring fire resist/.test(se.description) && se.description.includes(`https://discord.com/channels/${G}/111/${post?.id}`), "with the picture, the note and a link to the post");
+r = await event("create", [o("title", "Onyxia"), o("date", "tomorrow"), o("time", "9pm")], kaelen);
+check(/US Eastern/.test(r), "the time zone is remembered");
+
+console.log("Into the game");
+let box = await inbox();
+const made = box.ev?.find((e) => e.title === "Molten Core");
+check(made && made.by === "Kaelen Dawnstrider" && made.bg === "Player-9-0000BBBB" && made.at === want && made.size === 40 && /^D[0-9a-f]{15}$/.test(made.id), "the Scribe gets it for RUIN Muster");
+const id = made?.id;
+await up({ snap: nowS() + 200, events: [] });
+await wait(800);
+check(postOf(await messages(), "Molten Core"), "a Scribe list without it doesn't delete it while the game doesn't have it yet");
+const ony = box.ev?.find((e) => e.title === "Onyxia");
+await up({ snap: nowS() + 210, events: [{ ...ony, signups: {} }] });
+box = await inbox();
+check(!box.ev?.some((e) => e.title === "Onyxia") && box.ev?.some((e) => e.title === "Molten Core"), "once a list from the game holds it, the Scribe stops getting it");
+await wait(800);
+check(!/Joins RUIN Muster/.test(postOf(await messages(), "Onyxia")?.embeds[0].description || "x Joins RUIN Muster"), "and the post drops the not-yet note");
+
+console.log("Pictures: only the creator (or an event manager)");
+r = await event("image", [o("event", id), o("image", "att1")], other, { attachments: img });
+check(/Only whoever made \*\*Molten Core\*\* can change its picture/.test(r), "another member can't change it");
+const ac = async (m, typed) => (await send({ type: 4, token: tok(), guild_id: G, member: m, data: { name: "event", options: [{ type: 1, name: "image", options: [{ name: "event", value: typed, focused: true }] }] } })).data?.choices || [];
+check((await ac(kaelen, "molt")).some((c) => c.value === id), "the creator sees it while typing");
+check(!(await ac(other, "")).some((c) => c.value === id), "others don't");
+r = await event("image", [o("event", id), o("remove", true)], mod);
+check(/Picture removed/.test(r), "an event manager can take a picture down");
+await wait(800);
+post = postOf(await messages(), "Molten Core");
+se = (await scheduled()).find((x) => x.name === "Molten Core");
+check(post && !post.embeds[0].image && !/Picture by/.test(post.embeds[0].description) && se && se.image === null, "gone from the post and the Discord event");
+r = await event("image", [o("event", id), o("image", "att1")], kaelen, { attachments: { att1: { ...img.att1, content_type: "application/pdf" } } });
+check(/must be a PNG, JPEG, GIF or WebP/.test(r), "only pictures");
+
+console.log("Events made in game");
+const at2 = nowS() + 2 * 86400;
+const bwl = { id: "game1", title: "Blackwing Lair", kind: "Raid", at: at2, t: nowS() - 30, by: "Kaelen", bg: "Player-9-0000BBBB", gu: "RUINOUS", signups: {} };
+const zg = { id: "game2", title: "Zul'Gurub", kind: "Raid", at: at2 + 3600, t: nowS() - 30, by: "Someone", bg: "Player-9-0000CCCC", gu: "RUINOUS", signups: {} };
+await up({ snap: nowS() + 220, events: [{ ...ony, signups: {} }, bwl, zg] });
+await wait(1500);
+se = await scheduled();
+check(se.some((x) => x.name === "Blackwing Lair") && se.some((x) => x.name === "Zul'Gurub"), "get matching Discord events too");
+r = await event("image", [o("event", "game1"), o("image", "att1")], kaelen, { attachments: img });
+check(/Picture added/.test(r), "whoever is linked to the posting character can add a picture");
+r = await event("image", [o("event", "game2"), o("image", "att1")], kaelen, { attachments: img });
+check(/Only whoever made/.test(r), "but not to someone else's");
+
+console.log("Deleted in game");
+// Muster added Molten Core from Discord and says so; the officer then deleted it
+await up({ snap: nowS() + 240, events: [{ ...ony, signups: {} }, bwl, zg], seen: [id] });
+await wait(1500);
+check(!postOf(await messages(), "Molten Core"), "its post goes");
+check(!(await scheduled()).some((x) => x.name === "Molten Core"), "and its Discord event");
+check(!(await inbox()).ev?.some((e) => e.id === id), "and the Scribe no longer offers it to the game");
+await up({ snap: nowS() + 250, events: [{ ...ony, signups: {} }, zg] });
+await wait(1500);
+check(!(await scheduled()).some((x) => x.name === "Blackwing Lair"), "same for events made in game");
+
+console.log("When the bot can't make Discord events");
+await fetch(fake + "/_forbid_sched");
+r = await event("create", [o("title", "Naxxramas"), o("date", "tomorrow"), o("time", "10pm")], kaelen);
+check(/✅ Made \*\*Naxxramas\*\*/.test(r) && /needs the Create Events and Manage Events permissions/.test(r), "the event is still made, and the reply says what's missing");
+const health = await (await fetch(worker + "/health")).json();
+check(typeof health.discordEvents === "string" && /Create Events/.test(health.discordEvents), "/health says so too");
+await fetch(fake + "/_forbid_sched");
+await fetch(worker + "/__scheduled?cron=*/5+*+*+*+*");
+await wait(2500);
+check((await scheduled()).some((x) => x.name === "Naxxramas"), "and the timer makes it once the permission is there");
+check((await (await fetch(worker + "/health")).json()).discordEvents === true, "after which /health is clear");
+
+console.log(`${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

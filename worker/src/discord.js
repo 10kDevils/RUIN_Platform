@@ -33,6 +33,12 @@ export function eventMessage(ev, { ended = false } = {}) {
   lines.push(meta);
   if (ev.rally && ev.rally.zone) lines.push(`📍 Rally: ${plain(ev.rally.zone)}`);
   if (ev.desc) lines.push("", plain(ev.desc));
+  // made in Discord / picture: who did it (mentions show the member, never ping)
+  const credits = [];
+  if (ev.madeBy && /^\d+$/.test(ev.madeBy.id)) credits.push(`🛠️ Made in Discord by <@${ev.madeBy.id}>`);
+  if (ev.image && ev.image.by && /^\d+$/.test(ev.image.by.id)) credits.push(`🖼️ Picture by <@${ev.image.by.id}>`);
+  if (credits.length) lines.push("", credits.join(" · "));
+  if (ev.madeBy && ev.madeBy.pending && !ended) lines.push("⏳ Joins RUIN Muster in game when an officer's RUIN Scribe next syncs.");
 
   const need = ev.need || [0, 0, 0];
   const fields = ["T", "H", "D"].map((r, i) => {
@@ -63,6 +69,7 @@ export function eventMessage(ev, { ended = false } = {}) {
       description: lines.join("\n").slice(0, 4000),
       color: ended ? 0x4a5568 : KIND_COLOR[ev.kind] || 0xe6b862,
       fields,
+      ...(ev.image && ev.image.url ? { image: { url: ev.image.url } } : {}),
       footer: { text: `Posted by ${short(ev.byFull || ev.by)}${ev.gu ? ` <${ev.gu}>` : ""} · sign up below or in game: /muster${signups.some((x) => x.via === "discord") ? " · 💬 signed up in Discord" : ""}` },
     }],
     components: ended ? [] : [{ type: 1, components: [

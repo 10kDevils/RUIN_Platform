@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.13
+
+- **Make events in Discord.** `/event create` (title, date, time, time zone, type, size, note, picture) for members with Citizen, VIP, Patreon, Epic, Relic or Legendary (`EVENT_ROLES`). The event is posted in RUIN Muster by the member's linked character, and reaches the game through an officer's Scribe the same way Discord sign-ups do (Scribe 0.1.7, Muster 0.9.12). Dates like 12/20, Dec 20, tomorrow or saturday and times like 8pm or 20:00 are understood; the time zone is remembered per member. Up to 10 upcoming events per member.
+- **Matching Discord events.** Every event, made in game or in Discord, gets a Discord event in the server's Events list, updated and deleted along with its post. Needs the bot's Create Events and Manage Events permissions; `/health` says if they're missing.
+- **Event pictures.** `/event image` sets or removes a picture: it becomes the Discord event's cover and shows on the post. Only the event's creator can change it, plus members with Manage Events (to take one down). The post names who made the event in Discord and who added the picture.
+- Until the game has an event made in Discord, an upload without it isn't taken as a deletion; once Muster has added it (it tells the bot through the Scribe, or in a Copy for Discord code), deleting it in game deletes it everywhere.
+
 ## 0.1.12
 
 - **RUIN Herald's private replies tidy themselves up.** The "Signed up … / Withdrew …" confirmations, link instructions and /muster sync results go away on their own after about 5 minutes (5 to 10, on the timer). Pressing a button again on the same event removes your earlier replies about it at once, so only the latest one shows. (Discord lets a bot remove these only within 15 minutes.)

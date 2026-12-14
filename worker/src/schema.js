@@ -14,4 +14,8 @@ export const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS dsignups ( event_id TEXT NOT NULL, discord_id TEXT NOT NULL, guid TEXT NOT NULL, name TEXT NOT NULL, class TEXT, guild TEXT, role TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (event_id, discord_id) )",
   "CREATE TABLE IF NOT EXISTS replies ( token TEXT PRIMARY KEY, discord_id TEXT NOT NULL, topic TEXT NOT NULL, t INTEGER NOT NULL )",
   "CREATE INDEX IF NOT EXISTS replies_by_topic ON replies (discord_id, topic)",
+  "CREATE TABLE IF NOT EXISTS devents ( event_id TEXT PRIMARY KEY, creator_id TEXT NOT NULL, creator_name TEXT, created INTEGER NOT NULL, seen_in_game INTEGER NOT NULL DEFAULT 0 )",
+  "CREATE INDEX IF NOT EXISTS devents_creator ON devents (creator_id)",
+  "CREATE TABLE IF NOT EXISTS sched ( event_id TEXT PRIMARY KEY, guild TEXT NOT NULL, sched_id TEXT NOT NULL, hash TEXT )",
+  "CREATE TABLE IF NOT EXISTS images ( event_id TEXT PRIMARY KEY, sched_id TEXT NOT NULL, hash TEXT NOT NULL, by_id TEXT NOT NULL, by_name TEXT, t INTEGER NOT NULL )",
 ];

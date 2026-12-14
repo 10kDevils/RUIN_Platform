@@ -104,3 +104,32 @@ CREATE TABLE IF NOT EXISTS replies (
   t           INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS replies_by_topic ON replies (discord_id, topic);
+
+-- Events made in Discord with /event create: who made them, and whether the
+-- game has them yet (until it does, a Scribe's list without one isn't a deletion).
+CREATE TABLE IF NOT EXISTS devents (
+  event_id     TEXT PRIMARY KEY,
+  creator_id   TEXT NOT NULL,            -- Discord user id
+  creator_name TEXT,
+  created      INTEGER NOT NULL,
+  seen_in_game INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS devents_creator ON devents (creator_id);
+
+-- The Discord event (the server's Events list) that matches each event.
+CREATE TABLE IF NOT EXISTS sched (
+  event_id    TEXT PRIMARY KEY,
+  guild       TEXT NOT NULL,
+  sched_id    TEXT NOT NULL,
+  hash        TEXT
+);
+
+-- Event pictures: the Discord event's cover, and who added it.
+CREATE TABLE IF NOT EXISTS images (
+  event_id    TEXT PRIMARY KEY,
+  sched_id    TEXT NOT NULL,             -- the Discord event it's the cover of
+  hash        TEXT NOT NULL,             -- Discord's image hash
+  by_id       TEXT NOT NULL,
+  by_name     TEXT,
+  t           INTEGER NOT NULL
+);
