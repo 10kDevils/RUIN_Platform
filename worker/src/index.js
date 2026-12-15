@@ -4,8 +4,9 @@
 //   GET  /admin/scribes          (admin) list scribes
 //   POST /admin/scribes/:id/revoke
 //   GET  /health
-// Cron (every 5 minutes): 15-minute reminders, "Ended" on finished events,
-// and a retry for any Discord message that failed to update.
+// Cron (every 5 minutes): 15-minute reminders; posts and reminders taken
+// down 2 hours after the start (weekly posts move on: weekly.js); and a retry
+// for any Discord message that failed to update.
 
 import { mergeEvent, cleanEvent, KEEP_AFTER } from "./merge.js";
 import { Discord, eventMessage, reminderMessage } from "./discord.js";
@@ -14,10 +15,10 @@ import { interactions, registerCommands } from "./interactions.js";
 import { applyRosters, syncRosters, fullNames } from "./rosters.js";
 import { expireReplies } from "./replies.js";
 import { syncScheduled, extrasFor, pendingForGame, markSeen, pendingIds, retireScheduled, deletedIds, pendingDeletes, pruneDeletes } from "./events.js";
-import { POST_LIFE, retirePosts, dropStoppedSeries, waitsForPrevious } from "./weekly.js";
+import { POST_LIFE, retirePosts, dropStoppedSeries, waitsForPrevious, sweepReminders } from "./weekly.js";
 import { applyLinkClaims, withDiscord, discordRowsFor, inbox } from "./signups.js";
 
-const VERSION = "0.1.16";
+const VERSION = "0.1.17";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 
@@ -255,6 +256,7 @@ async function scheduled(env) {
   // posts 2 hours past the start: taken down, or (weekly) moved on to next week
   try {
     await retirePosts(env, discord, { remerge });
+    await sweepReminders(env, discord);
     const stopped = await dropStoppedSeries(env);
     if (stopped.length) await syncDiscord(env, stopped);
     await retireScheduled(env);

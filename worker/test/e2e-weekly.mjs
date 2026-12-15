@@ -78,5 +78,29 @@ await up([oneOff, rolledPrev, rolledNext, stopped, { ...toStop, weekly: false, t
 await tick();
 check(postsFor(await messages(), "Zul'Farrak").length === 0, "stopping the series in game takes down the week the bot made");
 
+console.log("Reminders come down too");
+const sql = (q, ...args) => fetch(worker + "/__sql", { method: "POST", body: JSON.stringify({ sql: q, args }) }).then((r) => r.json());
+const soonAt = nowS() + 600;
+const gnomer = { ...base, id: "rem1", title: "Gnomeregan", at: soonAt, signups: {}, t: nowS() + 290 };
+const mara = { ...base, id: "rem2", title: "Maraudon", at: soonAt, signups: {}, t: nowS() + 290 };
+const uld = { ...base, id: "rem3", title: "Uldaman", at: soonAt, signups: {}, t: nowS() + 290 };
+await up([gnomer, mara, uld], nowS() + 295);
+await tick();
+let msgs2 = await messages();
+const has = (title) => msgs2.some((m) => JSON.stringify(m).includes(title) && !(m.embeds && m.embeds[0]?.title === title));
+check(["Gnomeregan", "Maraudon", "Uldaman"].every(has), "each event's reminder goes out 15 minutes before");
+// Gnomeregan started over 2 hours ago (post and reminder both up)
+await sql("UPDATE events SET at = ? WHERE id = 'rem1'", nowS() - 2 * 3600 - 60);
+// Maraudon's post is already gone, its reminder isn't
+await sql("UPDATE events SET at = ?, message_id = NULL WHERE id = 'rem2'", nowS() - 2 * 3600 - 60);
+// Uldaman the bot no longer keeps at all (as after 30 days)
+await sql("DELETE FROM events WHERE id = 'rem3'");
+await tick();
+msgs2 = await messages();
+check(!has("Gnomeregan") && !postsFor(msgs2, "Gnomeregan").length, "2 hours after the start, the reminder comes down with the post");
+check(!has("Maraudon"), "a reminder whose post already went comes down too");
+check(!has("Uldaman"), "and one whose event the bot no longer keeps");
+check((await sql("SELECT COUNT(*) AS n FROM reminders")).results[0].n === 0, "no reminders left to track");
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

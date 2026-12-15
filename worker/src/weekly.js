@@ -140,3 +140,20 @@ export async function dropStoppedSeries(env) {
   }
   return gone;
 }
+
+// Reminders ("starts in 15 minutes") come down 2 hours after their event's
+// start, as posts do, and at once when their event is deleted, including
+// any whose post already went, or whose event the bot no longer keeps.
+export async function sweepReminders(env, discord) {
+  const t = now();
+  const rows = (await env.DB.prepare(
+    "SELECT r.event_id, r.message_id FROM reminders r LEFT JOIN events e ON e.id = r.event_id WHERE e.id IS NULL OR e.alive = 0 OR e.at <= ?",
+  ).bind(t - POST_LIFE).all()).results;
+  for (const r of rows) {
+    try {
+      if (r.message_id) await discord.remove(r.message_id);   // already gone is fine
+      await env.DB.prepare("DELETE FROM reminders WHERE event_id = ?").bind(r.event_id).run();
+    } catch (e) { console.error(e); }
+  }
+  return rows.length;
+}

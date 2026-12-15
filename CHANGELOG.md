@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.17
+
+- **Reminders always come down.** Every "starts soon" reminder is now taken down 2 hours after its event starts, or as soon as the event is deleted, including reminders whose post had already gone and those of events the bot no longer keeps (it used to forget those after 30 days and leave the message up).
+- The Node test runner (`test/local-worker.mjs`) takes SQL at `/__sql` for tests that need an event that started hours ago.
+
 ## 0.1.16
 
 - **Delete your events from Discord.** `/event delete` lists the upcoming events you made (in Discord, or in game as your linked character) as you type; pick one, then press *Delete it* (or *Keep it*). Its post and Discord event go at once, and an officer's Scribe carries the deletion to RUIN Muster in game, which deletes it for the org if it really is your character's event (Scribe 0.1.8, Muster 0.9.13). Until the game has deleted it, uploads that still hold it don't bring it back. An event made in Discord that hadn't reached the game yet simply never does.

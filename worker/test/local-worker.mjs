@@ -3,6 +3,8 @@
 // fetch handler behind a plain HTTP server, and its cron on demand.
 //   node test/local-worker.mjs <port> <fake discord url> <public key hex>
 //   POST /__scheduled runs the cron job once.
+//   POST /__sql {sql, args} runs SQL on the stand-in D1 (tests only: sets up
+//   states that would otherwise take hours, like an event that started long ago).
 import http from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import worker from "../src/index.js";
@@ -57,6 +59,12 @@ http.createServer(async (req, res) => {
   const chunks = [];
   for await (const c of req) chunks.push(c);
   const body = Buffer.concat(chunks);
+  if (req.url === "/__sql") {
+    const { sql, args = [] } = JSON.parse(body.toString() || "{}");
+    const st = DB.prepare(sql).bind(...args);
+    const out = /^\s*select/i.test(sql) ? await st.all() : await st.run();
+    res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify(out));
+  }
   if (req.url.startsWith("/__scheduled")) {
     await worker.scheduled({}, env, ctx);
     while (pending.size) await Promise.all([...pending]);
