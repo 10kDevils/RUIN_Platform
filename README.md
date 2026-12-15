@@ -25,7 +25,7 @@ Addons can't reach the internet. Every RUIN client already keeps a copy of the o
 
 | Folder | What it is |
 | --- | --- |
-| `worker/` | The Cloudflare Worker: `/ingest` for scribes, admin routes, Discord mirroring, a cron job every 5 minutes (reminders, "Ended", retries) |
+| `worker/` | The Cloudflare Worker: `/ingest` for scribes, admin routes, Discord mirroring, a cron job every 5 minutes (reminders, taking posts and reminders down 2 hours after the start, weekly posts moving on, retries) |
 | `scribe/` | The Scribe, in Go. Builds one file each for Windows and Linux / Steam Deck |
 | `.github/workflows/scribe.yml` | Pushing a tag like `scribe-v0.1.0` builds both Scribes and attaches them to a release |
 
