@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.15
+
+- **Posts come down 2 hours after the start**, with their reminders (they used to grey out and stay). Matching Discord events go once their run is over.
+- **Weekly posts move on to next week** 2 hours after the start: the same post shows next week's event, with its own sign-ups, so each weekly series has one post. Next week's event, which RUIN Muster posts in game when this week's starts, waits for the hand-over instead of getting a post of its own. If nobody who can manage the series has been in game since it started, RUIN Herald makes next week's event itself, with the same id Muster gives it, so they become one when Muster rolls the series over; until the game has it, a list without it isn't a deletion, and stopping the series in game takes it down.
+- The bot now keeps each event's weekly series and week (from the Scribe, and from Copy for Discord codes with RUIN Muster 0.9.14).
+
 ## 0.1.14
 
 - **Melee and Ranged instead of DPS** (with RUIN Muster 0.9.13): event posts have Tank, Healer, Melee, Ranged and Withdraw buttons and a column for each, with what the event asks for. DPS sign-ups from older versions get their own column; events posted before the split show damage as one DPS column, saying who is melee or ranged. A DPS button on a post that hasn't updated yet says to pick Melee or Ranged.

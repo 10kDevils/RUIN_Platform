@@ -381,14 +381,43 @@ export async function pendingForGame(env, keepAfter) {
 // The game has these Discord-made events now (a Scribe's or a paste's list
 // held them, or Muster says it added them): from here on, a list without one
 // means it was deleted in game.
+// (Next weeks the bot made for weekly events, weekly.js, are treated the same.)
 export async function markSeen(env, ids) {
-  const list = [...new Set((ids || []).filter((x) => typeof x === "string" && /^D[0-9a-f]{15}$/.test(x)))].slice(0, 500);
-  for (let k = 0; k < list.length; k += 50) {
-    const part = list.slice(k, k + 50);
+  const all = [...new Set((ids || []).filter((x) => typeof x === "string" && x.length <= 64))].slice(0, 1000);
+  const made = all.filter((x) => /^D[0-9a-f]{15}$/.test(x));
+  for (let k = 0; k < made.length; k += 50) {
+    const part = made.slice(k, k + 50);
     await env.DB.prepare(`UPDATE devents SET seen_in_game = 1 WHERE seen_in_game = 0 AND event_id IN (${part.map(() => "?").join(",")})`).bind(...part).run();
+  }
+  const waiting = (await env.DB.prepare("SELECT event_id FROM rolled WHERE seen_in_game = 0").all()).results.map((r) => r.event_id);
+  const seen = waiting.filter((id) => all.includes(id));
+  for (let k = 0; k < seen.length; k += 50) {
+    const part = seen.slice(k, k + 50);
+    await env.DB.prepare(`UPDATE rolled SET seen_in_game = 1 WHERE event_id IN (${part.map(() => "?").join(",")})`).bind(...part).run();
   }
 }
 
 export async function pendingIds(env) {
-  return new Set((await env.DB.prepare("SELECT event_id FROM devents WHERE seen_in_game = 0").all()).results.map((r) => r.event_id));
+  const [a, b] = await Promise.all([
+    env.DB.prepare("SELECT event_id FROM devents WHERE seen_in_game = 0").all(),
+    env.DB.prepare("SELECT event_id FROM rolled WHERE seen_in_game = 0").all(),
+  ]);
+  return new Set([...a.results, ...b.results].map((r) => r.event_id));
+}
+
+// Discord events whose run is over: deleted, as their posts are.
+export async function retireScheduled(env) {
+  const t = now();
+  const rows = (await env.DB.prepare("SELECT s.*, e.at, e.data FROM sched s JOIN events e ON e.id = s.event_id WHERE e.at < ?").bind(t).all()).results;
+  const discord = new Discord(env, "");
+  for (const r of rows) {
+    let kind;
+    try { kind = JSON.parse(r.data).kind; } catch { /* default */ }
+    if (r.at + (HOURS[kind] || 2) * 3600 > t) continue;
+    try { await discord.call("DELETE", `/guilds/${r.guild}/scheduled-events/${r.sched_id}`); } catch (e) { console.error(e); continue; }
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM sched WHERE event_id = ?").bind(r.event_id),
+      env.DB.prepare("DELETE FROM images WHERE event_id = ?").bind(r.event_id),
+    ]);
+  }
 }

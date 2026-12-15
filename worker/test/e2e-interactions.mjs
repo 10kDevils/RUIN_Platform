@@ -36,15 +36,15 @@ await wait(1500);
 let rs = await replies();
 check(/Synced 1 upcoming event from Alice Ash's RUIN Muster/.test(rs.at(-1) || ""), "the reply says what was synced: " + rs.at(-1));
 const msgs = await (await fetch(fake + "/_messages")).json();
-// the sample code was made when the RUIN suite last ran; its event may have ended since (ended events are never posted)
+// the sample code was made when the RUIN suite last ran; its event may have started more than 2 hours ago since (then it is never posted)
 const { decodeCode, payloadEvents } = await import(here + "../src/code.js");
 const sampleAt = payloadEvents(decodeCode(code).payload)[0].at;
-if (Date.now() / 1000 < sampleAt + 6 * 3600) {
+if (Date.now() / 1000 < sampleAt + 2 * 3600) {
   check(msgs.some((m) => m.embeds && /Zul'Gurub/.test(m.embeds[0].title)), "RUIN Herald posted the event in the channel");
   const post = msgs.find((m) => m.embeds && /Zul'Gurub/.test(m.embeds[0].title));
   check(post && /Bob/.test(post.embeds[0].fields[0].value), "the post lists the sign-up from the code");
 } else {
-  console.log("  skip the sample code's event has ended, so it isn't posted (regenerate it with RUIN_CODE_OUT from the RUIN suite's run_sync.lua)");
+  console.log("  skip the sample code's event started over 2 hours ago, so it isn't posted (regenerate it with RUIN_CODE_OUT from the RUIN suite's run_sync.lua)");
 }
 
 await send(modal([code]));

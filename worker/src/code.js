@@ -3,7 +3,8 @@
 // payload = { v = 1, t = export time, by = who, e = { event, ... } }
 // event   = { id, title, kind, at, t, by, gu, desc, size, weekly (1/0), need,
 //             rally zone, signups { [guid] = { name, class, role, t, reserve } },
-//             roster { [guid] = group }, rosterT, poster's character ID }
+//             roster { [guid] = group }, rosterT, poster's character ID,
+//             needDps { melee, ranged }, series, week }
 // Lua tables come back as plain objects with string keys ("1", "2", ...).
 
 const PREFIX = "RUIN-DISCORD1:";
@@ -129,7 +130,7 @@ export function payloadEvents(payload) {
     if (!e || typeof e !== "object") continue;
     const ev = {
       id: e[1], title: e[2], kind: e[3], at: e[4], t: e[5], by: e[6], gu: e[7], desc: e[8],
-      size: e[9], weekly: e[10] === 1, bg: e[16],
+      size: e[9], weekly: e[10] === 1, bg: e[16], series: e[18], week: e[19],
     };
     if (e[11] && typeof e[11] === "object") ev.need = [e[11][1], e[11][2], e[11][3]].map((n) => Number(n) || 0);
     if (e[17] && typeof e[17] === "object") ev.needDps = [e[17][1], e[17][2]].map((n) => Number(n) || 0);

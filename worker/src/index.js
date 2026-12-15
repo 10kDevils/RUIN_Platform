@@ -13,10 +13,11 @@ import { SCHEMA } from "./schema.js";
 import { interactions, registerCommands } from "./interactions.js";
 import { applyRosters, syncRosters, fullNames } from "./rosters.js";
 import { expireReplies } from "./replies.js";
-import { syncScheduled, extrasFor, pendingForGame, markSeen, pendingIds } from "./events.js";
+import { syncScheduled, extrasFor, pendingForGame, markSeen, pendingIds, retireScheduled } from "./events.js";
+import { POST_LIFE, retirePosts, dropStoppedSeries, waitsForPrevious } from "./weekly.js";
 import { applyLinkClaims, withDiscord, discordRowsFor, inbox } from "./signups.js";
 
-const VERSION = "0.1.14";
+const VERSION = "0.1.15";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 
@@ -203,7 +204,11 @@ async function syncPost(env, discord, row, ev) {
   const msg = messageFor(row, ev);
   const hash = await sha256(JSON.stringify(msg));
   if (row.message_id && row.posted_hash === hash) return row.message_id;
-  if (!row.message_id && now() >= row.at + KEEP_AFTER) return null;   // never post an event that already ended
+  // posts come down 2 hours after the start (weekly ones move on: weekly.js)
+  if (!row.message_id && now() >= row.at + POST_LIFE) return null;
+  if (row.message_id && now() >= row.at + POST_LIFE) return row.message_id;   // the timer takes it down
+  // next week of a weekly event: no post of its own while this week's is up
+  if (!row.message_id && await waitsForPrevious(env, ev)) return null;
   let id = row.message_id;
   if (id) {
     const r = await discord.edit(id, msg);
@@ -245,7 +250,14 @@ async function scheduled(env) {
       ]);
     } catch (e) { console.error(e); }
   }
-  // anything whose message is out of date: ended events, earlier failures
+  // posts 2 hours past the start: taken down, or (weekly) moved on to next week
+  try {
+    await retirePosts(env, discord, { remerge });
+    const stopped = await dropStoppedSeries(env);
+    if (stopped.length) await syncDiscord(env, stopped);
+    await retireScheduled(env);
+  } catch (e) { console.error(e); }
+  // anything whose message is out of date: earlier failures, weeks moved on
   const live = (await env.DB.prepare("SELECT * FROM events WHERE alive = 1 AND at > ?").bind(t - KEEP_AFTER - 86400).all()).results;
   for (const row of live) { try { await syncOne(env, discord, row); } catch (e) { console.error(e); } }
   // roster posts: retry anything that failed, drop guilds gone quiet
@@ -259,6 +271,7 @@ async function scheduled(env) {
     env.DB.prepare("DELETE FROM devents WHERE event_id IN (SELECT id FROM events WHERE at < ?)").bind(cutoff),
     env.DB.prepare("DELETE FROM sched WHERE event_id IN (SELECT id FROM events WHERE at < ?)").bind(cutoff),
     env.DB.prepare("DELETE FROM images WHERE event_id IN (SELECT id FROM events WHERE at < ?)").bind(cutoff),
+    env.DB.prepare("DELETE FROM rolled WHERE event_id IN (SELECT id FROM events WHERE at < ?)").bind(cutoff),
     env.DB.prepare("DELETE FROM events WHERE at < ?").bind(cutoff),
   ]);
 }

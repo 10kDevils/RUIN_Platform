@@ -133,3 +133,12 @@ CREATE TABLE IF NOT EXISTS images (
   by_name     TEXT,
   t           INTEGER NOT NULL
 );
+
+-- Next weeks of weekly events that the bot made because the game hadn't yet
+-- (weekly.js). Until a list from the game holds one, a list without it isn't
+-- a deletion.
+CREATE TABLE IF NOT EXISTS rolled (
+  event_id     TEXT PRIMARY KEY,
+  created      INTEGER NOT NULL,
+  seen_in_game INTEGER NOT NULL DEFAULT 0
+);

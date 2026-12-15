@@ -61,3 +61,14 @@ test("a code from a Muster with Melee and Ranged: the split and the sign-ups", (
   assert.deepEqual(ev.needDps, [2, 1]);
   assert.deepEqual(Object.values(ev.signups).map((s) => s.role).sort(), ["M", "R"]);
 });
+
+test("a code says which weekly series an event belongs to", () => {
+  const text = fs.readFileSync(new URL("./fixtures/weekly-code.txt", import.meta.url), "utf8");
+  const id = fs.readFileSync(new URL("./fixtures/weekly-code.txt.expect", import.meta.url), "utf8").trim();
+  const d = decodeCode(text);
+  assert.ok(!d.error, d.error);
+  const ev = cleanEvent(payloadEvents(d.payload).find((e) => e.id === id));
+  assert.equal(ev.weekly, true);
+  assert.equal(ev.series, id);
+  assert.equal(ev.week, 0);
+});
