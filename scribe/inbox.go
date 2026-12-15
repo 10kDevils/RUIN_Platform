@@ -3,9 +3,10 @@ package main
 // Discord into the game. RUIN Herald keeps the sign-ups made with its buttons
 // and the events made with /event create; the Scribe fetches them every
 // couple of minutes and writes them into RUIN Muster's DiscordInbox.lua,
-// which the game reads at login and on a reload. Link claims (/muster link
-// CODE) and which Discord events Muster has taken in (discordSeen) go the
-// other way, with uploads.
+// which the game reads at login and on a reload, along with the events
+// their creators deleted with /event delete. Link claims (/event link CODE)
+// and which Discord events Muster has taken in (discordSeen) go the other
+// way, with uploads.
 
 import (
 	"bytes"
@@ -47,10 +48,20 @@ type inboxEvent struct {
 	Size  int    `json:"size"`
 }
 
+// An event its creator deleted in Discord (/event delete), for RUIN Muster
+// to delete in game: e = the event, g and n = the creator's character.
+type inboxDelete struct {
+	E string `json:"e"`
+	G string `json:"g"`
+	N string `json:"n"`
+	T int64  `json:"t"`
+}
+
 type inboxData struct {
-	T  int64        `json:"t"`
-	S  []inboxEntry `json:"s"`
-	Ev []inboxEvent `json:"ev"`
+	T   int64         `json:"t"`
+	S   []inboxEntry  `json:"s"`
+	Ev  []inboxEvent  `json:"ev"`
+	Del []inboxDelete `json:"del"`
 }
 
 // Discord-made events RUIN Muster has added (RUIN_MusterDB.discordSeen), so
@@ -149,7 +160,7 @@ func inboxLua(d *inboxData) []byte {
 		return d.S[i].G < d.S[j].G
 	})
 	var b bytes.Buffer
-	b.WriteString("-- Sign-ups and events made in Discord, written by the RUIN Scribe. The game\n")
+	b.WriteString("-- Sign-ups, events and deletions from Discord, written by the RUIN Scribe. The game\n")
 	b.WriteString("-- reads this at login and on a reload; RUIN Muster adds them. Safe to delete.\n")
 	fmt.Fprintf(&b, "RUIN_DiscordInbox = {\n\tt = %d,\n\ts = {\n", d.T)
 	for _, e := range d.S {
@@ -161,6 +172,11 @@ func inboxLua(d *inboxData) []byte {
 	for _, e := range d.Ev {
 		fmt.Fprintf(&b, "\t\t{ id = %s, title = %s, kind = %s, at = %d, by = %s, bg = %s, gu = %s, t = %d, desc = %s, size = %d },\n",
 			luaString(e.ID), luaString(e.Title), luaString(e.Kind), e.At, luaString(e.By), luaString(e.BG), luaString(e.Gu), e.T, luaString(e.Desc), e.Size)
+	}
+	b.WriteString("\t},\n\tdel = {\n")
+	sort.Slice(d.Del, func(i, j int) bool { return d.Del[i].E < d.Del[j].E })
+	for _, e := range d.Del {
+		fmt.Fprintf(&b, "\t\t{ e = %s, g = %s, n = %s, t = %d },\n", luaString(e.E), luaString(e.G), luaString(e.N), e.T)
 	}
 	b.WriteString("\t},\n}\n")
 	return b.Bytes()

@@ -8,7 +8,8 @@
     "deploy": "wrangler deploy",
     "db:init": "wrangler d1 execute ruin-platform --remote --file=schema.sql",
     "db:init:local": "wrangler d1 execute ruin-platform --local --file=schema.sql",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "e2e": "sh test/e2e.sh"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

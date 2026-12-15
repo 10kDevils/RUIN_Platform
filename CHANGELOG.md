@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.16
+
+- **Delete your events from Discord.** `/event delete` lists the upcoming events you made (in Discord, or in game as your linked character) as you type; pick one, then press *Delete it* (or *Keep it*). Its post and Discord event go at once, and an officer's Scribe carries the deletion to RUIN Muster in game, which deletes it for the org if it really is your character's event (Scribe 0.1.8, Muster 0.9.13). Until the game has deleted it, uploads that still hold it don't bring it back. An event made in Discord that hadn't reached the game yet simply never does.
+- **Every command is under `/event`:** `/event create`, `/event image`, `/event delete`, `/event link` (was `/link-character`), `/event sync` (was `/muster sync`) and `/event help`. `/herald` and `/muster` list them too. The bot replaces the old commands within 5 minutes of the update.
+- **Who can sync:** members with Manage Server, or a role named in `SYNC_ROLES` (Director, Commander, Officer, Lieutenant, Sergeant, Corporal, Technical and WRNT). (Giving `/muster sync` to a role under Server Settings → Integrations no longer applies, since `/event` is open to all and the bot checks each part.)
+- In game, `/event link <code>` (and `/event discord`, `/event sync`, `/event scribe`) do what the `/muster` ones did; RUIN Herald's replies say so.
+- The end-to-end tests run without wrangler: `npm run e2e` (a Worker in Node, on its built-in SQLite).
+
 ## 0.1.15
 
 - **Posts come down 2 hours after the start**, with their reminders (they used to grey out and stay). Matching Discord events go once their run is over.

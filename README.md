@@ -2,7 +2,7 @@
 
 Takes RUIN data out of the game, for org members only. It does two things: **RUIN Muster events show up in Discord**, and **every guild's roster** (name, class, level, last online) is kept up to date in a roster channel. Each event gets its own post with the time in every reader's local time, role counts against what's needed, who signed up, the roster and soft reserves. The post updates as people sign up in game. A reminder goes out 15 minutes before the start. Two hours after the start the post and its reminder come down; a weekly event's post instead changes to next week's event (with fresh sign-ups), so each series has one post. If nobody who can manage the series has been in game since it started, RUIN Herald posts next week itself, with the id RUIN Muster would give it. Deleting an event in game deletes its post. Every event also gets a matching **Discord event** in the server's Events list.
 
-Members can also work from Discord: sign up with the buttons on a post, **make events** with `/event create`, and give an event a picture with `/event image`. Events made in Discord reach RUIN Muster in game through an officer's Scribe, so the whole org sees them in both places.
+Members can also work from Discord: sign up with the buttons on a post, **make events** with `/event create`, give an event a picture with `/event image`, and **delete** one they made with `/event delete`. Every command starts with `/event`; `/herald` or `/muster` lists them. Events made in Discord reach RUIN Muster in game through an officer's Scribe, so the whole org sees them in both places.
 
 ```
  WoW (RUIN Muster) ──saves on logout or /reload──▶ RUIN_Muster.lua
@@ -18,7 +18,7 @@ Members can also work from Discord: sign up with the buttons on a post, **make e
 
 There are two ways to get events from the game to Discord:
 
-- **Copy for Discord (nothing to install).** In RUIN Muster, press Copy for Discord beside "Upcoming events" (or type `/muster discord`), then in Discord type `/muster sync` and paste. Long codes come in parts; paste each into its own box. Only people with Manage Server can use it unless a server admin gives it to a role (Server Settings → Integrations → RUIN Herald).
+- **Copy for Discord (nothing to install).** In RUIN Muster, press Copy for Discord beside "Upcoming events" (or type `/event discord`), then in Discord type `/event sync` and paste. Long codes come in parts; paste each into its own box. Only people with Manage Server can use it, or roles named in `SYNC_ROLES`.
 - **RUIN Scribe (automatic).** Officers who run it get Discord updated on every reload or logout.
 
 Addons can't reach the internet. Every RUIN client already keeps a copy of the org's events, so only a few officers need to run the **Scribe**, a small app that uploads that copy whenever the game saves. When copies from different scribes disagree, the Worker merges them by Muster's own rules: the newest edit wins, and sign-ups come from the most recent save.
@@ -44,15 +44,17 @@ On the Developer Portal, under **General Information**, set **Interactions Endpo
 
 | Command | Who | What |
 | --- | --- | --- |
-| `/muster sync` | Manage Server, or a role given it | Paste a Copy for Discord code |
-| `/link-character` | `SIGNUP_ROLE` | Link a Discord account to a WoW character (needed to sign up or make events) |
 | `/event create` | `EVENT_ROLES` | Make an event: title, date, time, time zone (remembered), type, size, note, picture |
 | `/event image` | `EVENT_ROLES` | Set or remove an event's picture: only its creator, or members with Manage Events |
+| `/event delete` | the event's creator | Delete an event you made (in Discord, or in game as your linked character), after a confirm button |
+| `/event link` | `SIGNUP_ROLE` | Link a Discord account to a WoW character (needed to sign up or make events); in game, `/event link <code>` |
+| `/event sync` | Manage Server, or `SYNC_ROLES` | Paste a Copy for Discord code |
+| `/event help`, `/herald`, `/muster` | everyone | The list of commands |
 
-`SIGNUP_ROLE`, `EVENT_ROLES` and `DEFAULT_TIMEZONE` are in `worker/wrangler.toml`; role names are matched without regard to case.
+`SIGNUP_ROLE`, `EVENT_ROLES`, `SYNC_ROLES` and `DEFAULT_TIMEZONE` are in `worker/wrangler.toml`; role names are matched without regard to case.
 
 ### 1c. Events made in Discord
-An event made with `/event create` is posted in RUIN Muster by the member's linked character, so in game it's theirs like any event they post: they (or an officer) can edit or delete it there. It reaches the game the way Discord sign-ups do: an officer's Scribe writes it into Muster's `DiscordInbox.lua`, and that officer's Muster adds it and shares it with the org at their next login or reload. Until then the post says it hasn't reached the game, and an upload without it isn't taken as a deletion. Each member can have up to 10 upcoming events made in Discord.
+An event made with `/event create` is posted in RUIN Muster by the member's linked character, so in game it's theirs like any event they post: they (or an officer) can edit or delete it there, and they can delete it from Discord with `/event delete`. A deletion reaches the game through an officer's Scribe, whose Muster deletes the event for the org if the member's linked character posted it. It reaches the game the way Discord sign-ups do: an officer's Scribe writes it into Muster's `DiscordInbox.lua`, and that officer's Muster adds it and shares it with the org at their next login or reload. Until then the post says it hasn't reached the game, and an upload without it isn't taken as a deletion. Each member can have up to 10 upcoming events made in Discord.
 
 An event's picture is the cover of its Discord event and shows on its post. The post names who made the event in Discord and who added the picture. If the bot lacks Create Events or Manage Events, events are still made and posted; `/health` shows `"discordEvents"` with what's missing, and the Discord events appear within 5 minutes of the permission being given.
 
@@ -84,7 +86,7 @@ Everything lives in one Cloudflare account and one Discord application. To hand 
 Muster events (title, type, time, size, description, the rally zone but no coordinates, who signed up with role and class, roster groups and soft reserves) and each guild's roster (name, class, level, last online). Practice events, officer notes, Watch cases, chat and BattleTag hashes never leave the game. The events channel's Discord permissions decide who can see the posts.
 
 ## Development
-`cd worker && npm test` runs the unit tests (merging, codes, rosters, dates and times, command definitions). The end-to-end tests run a local Worker against `test/fake-discord.mjs`: `test/e2e-interactions.mjs` (paste, buttons, linking, replies) and `test/e2e-events.mjs` (events made in Discord, Discord events, pictures). `cd scribe && go test ./...` runs the Scribe's tests. For a local run, put `DISCORD_API` (a stand-in such as `node test/fake-discord.mjs`), `DISCORD_BOT_TOKEN`, `ADMIN_SECRET` and `EVENTS_CHANNEL_ID` in `worker/.dev.vars`, then run `npm run db:init:local` and `npm run dev`.
+`cd worker && npm test` runs the unit tests (merging, codes, rosters, dates and times, command definitions). The end-to-end tests run a local Worker against `test/fake-discord.mjs` (`npm run e2e` runs both in Node, no wrangler needed): `test/e2e-interactions.mjs` (paste, buttons, linking, replies) and `test/e2e-events.mjs` (events made in Discord, Discord events, pictures). `cd scribe && go test ./...` runs the Scribe's tests. For a local run, put `DISCORD_API` (a stand-in such as `node test/fake-discord.mjs`), `DISCORD_BOT_TOKEN`, `ADMIN_SECRET` and `EVENTS_CHANNEL_ID` in `worker/.dev.vars`, then run `npm run db:init:local` and `npm run dev`.
 
 ## Coming next
 Discord sign-in for a web dashboard (census, roster, attendance, loot history).

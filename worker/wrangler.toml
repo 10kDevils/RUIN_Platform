@@ -21,6 +21,8 @@ ROSTER_CHANNEL_ID = "1581433601319501995"
 SIGNUP_ROLE = "Citizen, Test Server Role"
 # who may make events in Discord (/event create) and add their pictures
 EVENT_ROLES = "Citizen, VIP, Patreon, Epic, Relic, Legendary, Test Server Role"
+# besides Manage Server: roles that may use /event sync (comma-separated, by name)
+SYNC_ROLES = "Director, Commander, Officer, Lieutenant, Sergeant, Corporal, Technical, WRNT"
 # the time zone /event create reads times in until a member picks theirs
 DEFAULT_TIMEZONE = "America/Los_Angeles"
 

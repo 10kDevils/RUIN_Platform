@@ -25,8 +25,18 @@ const replies = async () => (await (await fetch(fake + "/_replies")).json());
 
 check((await send({ type: 1 })).json?.type === 1, "answers Discord's PING (endpoint check)");
 check((await send({ type: 1 }, { sign: false })).status === 401, "refuses unsigned requests");
-const cmd = await send({ type: 2, guild_id: "1", member, data: { name: "muster", options: [{ type: 1, name: "sync" }] } });
-check(cmd.json?.type === 9 && cmd.json.data.components.length === 5, "/muster sync opens a box with five paste fields");
+const cmd = await send({ type: 2, guild_id: "1", member, data: { name: "event", options: [{ type: 1, name: "sync" }] } });
+check(cmd.json?.type === 9 && cmd.json.data.components.length === 5, "/event sync opens a box with five paste fields (Manage Server)");
+const noSync = await send({ type: 2, guild_id: "680969721348227075", member: { user: { id: "61" }, roles: ["r-test"], permissions: "0" }, data: { name: "event", options: [{ type: 1, name: "sync" }] } });
+check(noSync.json?.type === 4 && /Only members with the Officer role, or Manage Server, can sync/.test(noSync.json.data.content || ""), "without Manage Server or a sync role: refused");
+const roleSync = await send({ type: 2, guild_id: "680969721348227075", member: { user: { id: "62" }, roles: ["r-officer"], permissions: "0" }, data: { name: "event", options: [{ type: 1, name: "sync" }] } });
+check(roleSync.json?.type === 9, "with a sync role (SYNC_ROLES): opens the box");
+for (const [name, options] of [["herald"], ["muster"], ["event", [{ type: 1, name: "help" }]]]) {
+  const h = await send({ type: 2, guild_id: "1", member, data: { name, options } });
+  const t = h.json?.data?.content || "";
+  check(h.json?.data?.flags === 64 && ["/event create", "/event image", "/event delete", "/event link", "/event sync"].every((c) => t.includes(c)),
+    `/${name}${options ? " help" : ""} lists the commands, privately`);
+}
 
 // split the code like Muster does for long ones: three parts
 const third = Math.ceil(code.length / 3);
@@ -97,7 +107,7 @@ check(!all.some((m) => /Ony/.test(m.content || "")), "and no new reminder for it
   check(/Only members with the Citizen or Test Server Role role/.test(r.json?.data?.content || ""), "without a sign-up role: refused");
   r = await click("H");
   const text = r.json?.data?.content || "";
-  const code = (text.match(/\/muster link ([A-Z0-9]{6})/) || [])[1];
+  const code = (text.match(/\/event link ([A-Z0-9]{6})/) || [])[1];
   check(r.json?.data?.flags === 64 && code, "not linked yet: a private reply with a link code (" + code + ")");
   // the claim arrives with a Scribe upload (the game checked it's really Asterion)
   await up(nowS - 10, [bwl]).then(() => 0);
@@ -140,12 +150,12 @@ check(!all.some((m) => /Ony/.test(m.content || "")), "and no new reminder for it
   const removedNow = await (await fetch(fake + "/_removed")).json();
   check(tokens.slice(0, -1).every((t) => removedNow.includes(t)) && !removedNow.includes(tokens.at(-1)),
     "each newer reply on the same event removes the member's older ones; the newest stays");
-  const lc = await send({ type: 2, guild_id: "680969721348227075", member: { user: { id: "77" }, roles: ["r-test"] }, data: { name: "link-character" } });
-  check(/linked to \*\*Asterion Sumarr\*\*/.test(lc.json?.data?.content || ""), "/link-character shows who you're linked to and gives a new code");
+  const lc = await send({ type: 2, guild_id: "680969721348227075", member: { user: { id: "77" }, roles: ["r-test"] }, data: { name: "event", options: [{ type: 1, name: "link" }] } });
+  check(/linked to \*\*Asterion Sumarr\*\*/.test(lc.json?.data?.content || "") && /\/event link [A-Z0-9]{6}/.test(lc.json?.data?.content || ""), "/event link shows who you're linked to and gives a new code");
   const reg = (await (await fetch(fake + "/_replies")).json());
 }
 
-const dm = await send({ type: 2, user: member.user, data: { name: "muster", options: [{ type: 1, name: "sync" }] } });
+const dm = await send({ type: 2, user: member.user, data: { name: "event", options: [{ type: 1, name: "sync" }] } });
 check(/Use this in your RUIN server/.test(dm.json?.data?.content || ""), "refuses outside a server");
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

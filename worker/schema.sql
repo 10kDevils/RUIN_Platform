@@ -142,3 +142,15 @@ CREATE TABLE IF NOT EXISTS rolled (
   created      INTEGER NOT NULL,
   seen_in_game INTEGER NOT NULL DEFAULT 0
 );
+
+-- Events their creators deleted with /event delete: the game deletes them
+-- through a Scribe (DiscordInbox.lua); until it has, uploads that still hold
+-- one don't bring it back. Kept until a day after the event would have ended.
+CREATE TABLE IF NOT EXISTS ddeletes (
+  event_id    TEXT PRIMARY KEY,
+  guid        TEXT NOT NULL,             -- the creator's character (as linked)
+  name        TEXT NOT NULL,
+  by_id       TEXT NOT NULL,             -- the Discord user who deleted it
+  at          INTEGER NOT NULL,          -- the event's start
+  t           INTEGER NOT NULL
+);

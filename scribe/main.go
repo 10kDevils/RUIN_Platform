@@ -31,7 +31,7 @@ import (
 	"time"
 )
 
-const version = "0.1.7"
+const version = "0.1.8"
 
 // WoW names a saved file after the addon (RUIN_Muster), not the variable in it (RUIN_MusterDB).
 const svName = "RUIN_Muster.lua"

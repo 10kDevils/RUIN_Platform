@@ -1,7 +1,7 @@
 // RUIN Herald's private replies ("Signed up … as Tank", "Withdrew …", how to
 // link) pile up in a member's channel view. They go away:
 //   - at once when the same member gets a newer reply on the same topic (the
-//     same event's buttons, /link-character, /muster sync), since the newer
+//     same event's buttons, /event link, /event sync), since the newer
 //     one says where they stand now;
 //   - after REPLY_LIFE otherwise, removed by the 5-minute timer.
 // Discord allows removing a reply only while its interaction token is valid

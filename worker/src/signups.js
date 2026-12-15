@@ -1,7 +1,7 @@
 // Signing up from Discord: the buttons on RUIN Herald's event posts.
 //   - Only members with the sign-up role (SIGNUP_ROLE, by name, e.g. "Citizen").
 //   - A Discord account is linked to one character first: Herald gives a code,
-//     the player types /muster link CODE in game, RUIN checks it really is
+//     the player types /event link CODE in game, RUIN checks it really is
 //     that character, and a Scribe or a Copy for Discord paste brings the
 //     claim here.
 //   - Discord sign-ups show on the post at once, and go to the game through

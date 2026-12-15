@@ -12,6 +12,14 @@
 //                   (whoever made it in Discord, or the member linked to the
 //                   character that posted it in game) can, plus members with
 //                   Discord's Manage Events permission, to take one down.
+//   /event delete   deletes an event its creator made (in Discord, or in game
+//                   by their linked character), after a confirm button. Its
+//                   post and Discord event go at once; an officer's Scribe
+//                   then carries the deletion to RUIN Muster in game
+//                   (DiscordInbox.lua), whose Muster deletes it for the org
+//                   if it really is that character's event. Until the game
+//                   has deleted it, uploads that still hold it don't bring
+//                   it back.
 //
 // Every event, from the game or from Discord, also gets a Discord event (the
 // server's Events list): made, updated and deleted along with its post. An
@@ -35,7 +43,7 @@ const HOURS = { Raid: 3 };             // how long the Discord event runs; 2 hou
 
 export const EVENT_COMMAND = {
   name: "event",
-  description: "Make RUIN Muster events from Discord",
+  description: "RUIN Muster events: make, picture, delete, link your character, sync, help",
   type: 1,
   contexts: [0],
   integration_types: [0],
@@ -58,6 +66,17 @@ export const EVENT_COMMAND = {
       { type: 11, name: "image", description: "The new picture (wide images look best, 800×320)" },
       { type: 5, name: "remove", description: "Remove the picture instead" },
     ],
+  }, {
+    type: 1, name: "delete", description: "Delete an event you made (in Discord, or in game as your linked character)",
+    options: [
+      { type: 3, name: "event", description: "Start typing its name, or pick it from the list", required: true, autocomplete: true },
+    ],
+  }, {
+    type: 1, name: "link", description: "Link your Discord account to your WoW character, to sign up and make events here",
+  }, {
+    type: 1, name: "sync", description: "Paste a Copy for Discord code from RUIN Muster to update the event posts",
+  }, {
+    type: 1, name: "help", description: "The list of RUIN Herald's commands",
   }],
 };
 
@@ -90,7 +109,7 @@ export async function createEvent(env, i, sub, deps) {
   if (!link) {
     const code = await issueCode(env, user);
     return "Events you make here are posted in RUIN Muster by your character, so link it once first:\n" +
-      `**1.** In WoW, type \`/muster link ${code}\`\n` +
+      `**1.** In WoW, type \`/event link ${code}\`\n` +
       "**2.** When an officer's RUIN Scribe next syncs (usually within minutes), run `/event create` again.\n" +
       "The code works for 7 days.";
   }
@@ -175,6 +194,7 @@ export async function autocomplete(env, i) {
   const user = userOf(i);
   let manager = false;
   try { manager = Boolean(i.member && (BigInt(i.member.permissions || "0") & MANAGE_EVENTS)); } catch { /* not a number */ }
+  if (sub && sub.name === "delete") manager = false;     // only your own events, even for event managers
   const t = now();
   const [rows, made, link] = await Promise.all([
     env.DB.prepare("SELECT id, data, at FROM events WHERE alive = 1 AND at > ? ORDER BY at LIMIT 200").bind(t).all().then((r) => r.results),
@@ -192,6 +212,80 @@ export async function autocomplete(env, i) {
     if (out.length >= 25) break;
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// /event delete
+// ---------------------------------------------------------------------------
+// Did this member make this event: in Discord (/event create), or in game as
+// the character they've linked?
+async function madeByMember(env, userId, eventId, ev) {
+  const made = await env.DB.prepare("SELECT creator_id FROM devents WHERE event_id = ?").bind(eventId).first();
+  if (made) return made.creator_id === userId;
+  const link = await linkOf(env, userId);
+  return Boolean(link && ev.bg && link.guid === ev.bg);
+}
+
+const CONFIRM = 4, KEEP = 2;           // button styles: red, grey
+
+// Answers /event delete with the event and a confirm button (nothing is
+// deleted until it's pressed).
+export async function deleteCommand(env, i, sub) {
+  const user = userOf(i);
+  const link = await linkOf(env, user.id);
+  const eventId = String(opt(sub, "event") || "");
+  const row = await env.DB.prepare("SELECT id, data, at, alive FROM events WHERE id = ?").bind(eventId).first();
+  if (!row || !row.alive || row.at <= now()) {
+    return { content: "❌ Pick an upcoming event you made from the list as you type." + (link ? "" : "\nEvents you posted in game show here once your character is linked: `/event link`.") };
+  }
+  const ev = JSON.parse(row.data);
+  if (!(await madeByMember(env, user.id, eventId, ev))) return { content: `❌ Only whoever made **${plain(ev.title)}** can delete it. In game, its creator or an officer can.` };
+  return {
+    content: `Delete **${plain(ev.title)}** (<t:${row.at}:F>)? Its post, its Discord event and its sign-ups go for everyone, here and in game.`,
+    components: [{ type: 1, components: [
+      { type: 2, style: CONFIRM, label: "Delete it", custom_id: `dl:${eventId}` },
+      { type: 2, style: KEEP, label: "Keep it", custom_id: "dl-keep" },
+    ] }],
+  };
+}
+
+// The confirm button: deletes the event and returns the reply's new text.
+export async function confirmDelete(env, i, eventId, deps) {
+  const user = userOf(i);
+  const row = await env.DB.prepare("SELECT id, data, at, alive FROM events WHERE id = ?").bind(eventId).first();
+  if (!row || !row.alive) return "That event was already deleted.";
+  const ev = JSON.parse(row.data);
+  if (!(await madeByMember(env, user.id, eventId, ev))) return `❌ Only whoever made **${plain(ev.title)}** can delete it.`;
+  const link = await linkOf(env, user.id);
+  const made = await env.DB.prepare("SELECT seen_in_game FROM devents WHERE event_id = ?").bind(eventId).first();
+  const inGame = !made || made.seen_in_game;
+  const t = now();
+  await env.DB.batch([
+    env.DB.prepare("INSERT OR REPLACE INTO ddeletes (event_id, guid, name, by_id, at, t) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(eventId, (link && link.guid) || ev.bg || "", (link && link.name) || ev.by || "", user.id, row.at, t),
+    env.DB.prepare("UPDATE events SET alive = 0, updated = ? WHERE id = ?").bind(t, eventId),
+  ]);
+  const errors = await deps.syncDiscord(env, [eventId]);
+  let msg = `🗑️ Deleted **${plain(ev.title)}**: its post and Discord event are gone.`;
+  msg += inGame ? "\nRUIN Muster in game deletes it when an officer's RUIN Scribe next syncs." : " It hadn't reached the game yet, so it never will.";
+  if (errors.length) msg += "\n⚠️ The post couldn't be taken down just now; RUIN Herald retries within 5 minutes.";
+  return msg;
+}
+
+// Events deleted from Discord: kept until they'd have ended, so uploads from
+// players who haven't heard yet don't bring them back.
+export async function deletedIds(env) {
+  return new Set((await env.DB.prepare("SELECT event_id FROM ddeletes").all()).results.map((r) => r.event_id));
+}
+
+// For the Scribe: deletions for RUIN Muster to carry out in game.
+export async function pendingDeletes(env, keepAfter) {
+  const rows = (await env.DB.prepare("SELECT * FROM ddeletes WHERE at > ?").bind(now() - keepAfter).all()).results;
+  return rows.map((d) => ({ e: d.event_id, g: d.guid, n: d.name, t: d.t }));
+}
+
+export async function pruneDeletes(env, keepAfter) {
+  await env.DB.prepare("DELETE FROM ddeletes WHERE at <= ?").bind(now() - keepAfter - 86400).run();
 }
 
 // Node's base64 runs natively: a few MB in a millisecond or two, well inside

@@ -13,11 +13,11 @@ import { SCHEMA } from "./schema.js";
 import { interactions, registerCommands } from "./interactions.js";
 import { applyRosters, syncRosters, fullNames } from "./rosters.js";
 import { expireReplies } from "./replies.js";
-import { syncScheduled, extrasFor, pendingForGame, markSeen, pendingIds, retireScheduled } from "./events.js";
+import { syncScheduled, extrasFor, pendingForGame, markSeen, pendingIds, retireScheduled, deletedIds, pendingDeletes, pruneDeletes } from "./events.js";
 import { POST_LIFE, retirePosts, dropStoppedSeries, waitsForPrevious } from "./weekly.js";
 import { applyLinkClaims, withDiscord, discordRowsFor, inbox } from "./signups.js";
 
-const VERSION = "0.1.15";
+const VERSION = "0.1.16";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 
@@ -82,7 +82,7 @@ async function ingest(req, env, ctx) {
 }
 
 // One source's full list of upcoming events, from a Scribe upload or a
-// /muster sync paste. Events it held before and no longer holds were deleted
+// /event sync paste. Events it held before and no longer holds were deleted
 // in game; the newest word among sources wins (merge.js).
 export async function applySnapshot(env, scribe, snap, rawEvents, { defer, seen } = {}) {
   if (scribe.last_snap && snap <= scribe.last_snap) return { ignored: "not newer than the last upload" };
@@ -131,12 +131,13 @@ async function scribeInbox(req, env) {
   const token = bearer(req);
   const scribe = token && await env.DB.prepare("SELECT id FROM scribes WHERE token_hash = ? AND revoked = 0").bind(await sha256(token)).first();
   if (!scribe) return json({ error: "unknown or revoked token" }, 401);
-  return json({ ...(await inbox(env, KEEP_AFTER)), ev: await pendingForGame(env, KEEP_AFTER) });
+  return json({ ...(await inbox(env, KEEP_AFTER)), ev: await pendingForGame(env, KEEP_AFTER), del: await pendingDeletes(env, KEEP_AFTER) });
 }
 
 // Recompute the merged record for these event ids; returns those that changed.
 async function remerge(env, ids) {
   const changed = [];
+  const deleted = await deletedIds(env);    // deleted from Discord: stays gone
   for (const part of chunks(ids, 50)) {
     const q = part.map(() => "?").join(",");
     const copies = (await env.DB.prepare(`SELECT event_id, snap, data FROM copies WHERE event_id IN (${q})`).bind(...part).all()).results;
@@ -145,7 +146,7 @@ async function remerge(env, ids) {
     const cur = new Map(current.map((r) => [r.id, r]));
 
     for (const id of part) {
-      const merged = mergeEvent(
+      const merged = deleted.has(id) ? null : mergeEvent(
         copies.filter((c) => c.event_id === id).map((c) => ({ snap: c.snap, ev: JSON.parse(c.data) })),
         removals.filter((r) => r.event_id === id).map((r) => r.snap),
       );
@@ -158,8 +159,8 @@ async function remerge(env, ids) {
         ).bind(id, data, merged.at, now()).run();
         changed.push(id);
       } else if (before && before.alive) {
-        // gone from every scribe: pruned after it ended, or deleted in game
-        const ended = now() >= before.at + KEEP_AFTER - 600;
+        // gone from every scribe: pruned after it ended, or deleted in game (or from Discord)
+        const ended = now() >= before.at + KEEP_AFTER - 600 && !deleted.has(id);
         await env.DB.prepare("UPDATE events SET alive = ?, updated = ? WHERE id = ?").bind(ended ? 1 : 0, now(), id).run();
         if (!ended) changed.push(id);
       }
@@ -236,6 +237,7 @@ async function syncDiscord(env, ids) {
 async function scheduled(env) {
   try { await registerCommands(env); } catch (e) { console.error(e); }
   try { await expireReplies(env); } catch (e) { console.error(e); }
+  try { await pruneDeletes(env, KEEP_AFTER); } catch (e) { console.error(e); }
   const discord = new Discord(env);
   if (!discord.ready) return;
   const t = now();

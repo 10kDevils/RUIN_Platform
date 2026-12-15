@@ -152,6 +152,8 @@ func TestInboxLua(t *testing.T) {
 		{E: "ev1", G: "Player-1-0002", N: "Line\nBreak", C: "", Gu: "", R: "X", T: 1797200001},
 	}, Ev: []inboxEvent{
 		{ID: "D0123456789abcde", Title: `Molten "Core"`, Kind: "Raid", At: 1797300000, By: "Kaelen Dawnstrider", BG: "Player-9-0000BBBB", Gu: "RUINOUS", T: 1797200100, Desc: "Bring fire resist", Size: 40},
+	}, Del: []inboxDelete{
+		{E: "game3", G: "Player-9-0000BBBB", N: "Kaelen Dawnstrider", T: 1797200200},
 	}}
 	out := string(inboxLua(d))
 	if !strings.Contains(out, `n = "Æther \"Q\" Bob"`) || !strings.Contains(out, `n = "Line\nBreak"`) || !strings.Contains(out, `r = "X"`) {
@@ -174,6 +176,10 @@ func TestInboxLua(t *testing.T) {
 	e := ev[0].(map[string]any)
 	if len(ev) != 1 || e["title"] != `Molten "Core"` || e["by"] != "Kaelen Dawnstrider" || e["size"] != float64(40) || e["at"] != float64(1797300000) {
 		t.Fatalf("%v", ev)
+	}
+	del := vars["RUIN_DiscordInbox"].(map[string]any)["del"].([]any)
+	if len(del) != 1 || del[0].(map[string]any)["e"] != "game3" || del[0].(map[string]any)["g"] != "Player-9-0000BBBB" || del[0].(map[string]any)["n"] != "Kaelen Dawnstrider" {
+		t.Fatalf("%v", del)
 	}
 }
 

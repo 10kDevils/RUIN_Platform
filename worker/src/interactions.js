@@ -1,36 +1,57 @@
 // Discord slash commands, answered over HTTP (no always-on bot connection).
-//   /muster sync      opens a box to paste RUIN Muster's "Copy for Discord" code;
-//                     RUIN Herald then updates every event post from it.
-//   /link-character   links a Discord account to a WoW character.
+// Everything is under /event:
 //   /event create     makes an event from Discord; /event image sets its
-//                     picture (events.js).
+//                     picture; /event delete deletes one you made (events.js).
+//   /event link       links a Discord account to a WoW character.
+//   /event sync       opens a box to paste RUIN Muster's "Copy for Discord"
+//                     code; RUIN Herald then updates every event post from it.
+//                     Manage Server, or a role in SYNC_ROLES.
+//   /event help, /herald, /muster   the list of commands.
 // Discord sends each interaction to POST /interactions, signed with the
 // application's Ed25519 key; anything unsigned is refused.
-// Who can use it: Manage Server by default. Server admins can give it to a
-// role in Server Settings > Integrations > RUIN Herald.
 
 import { trackReply } from "./replies.js";
 import { ROLE } from "./discord.js";
-import { EVENT_COMMAND, createEvent, imageCommand, autocomplete } from "./events.js";
+import { EVENT_COMMAND, createEvent, imageCommand, autocomplete, deleteCommand, confirmDelete } from "./events.js";
 import { decodeCode, payloadEvents } from "./code.js";
-import { hasSignupRole, issueCode, linkOf, recordSignup, applyLinkClaims } from "./signups.js";
+import { hasSignupRole, hasRole, issueCode, linkOf, recordSignup, applyLinkClaims } from "./signups.js";
 
-export const COMMANDS_VERSION = "3";
-export const COMMANDS = [{
-  name: "muster",
-  description: "RUIN Muster events",
+export const COMMANDS_VERSION = "4";
+export const COMMANDS = [EVENT_COMMAND, {
+  name: "herald",
+  description: "The list of RUIN Herald's commands",
   type: 1,
-  default_member_permissions: "32",          // Manage Server
   contexts: [0],                             // servers only
   integration_types: [0],
-  options: [{ type: 1, name: "sync", description: "Paste a Copy for Discord code from RUIN Muster to update the event posts" }],
 }, {
-  name: "link-character",
-  description: "Link your Discord account to your WoW character, to sign up for events here",
+  name: "muster",
+  description: "The list of RUIN Herald's commands for RUIN Muster events",
   type: 1,
   contexts: [0],
   integration_types: [0],
-}, EVENT_COMMAND];
+}];
+
+export const HELP = [
+  "**RUIN Herald** — RUIN Muster events, here and in game",
+  "`/event create` — make an event: title, date, time, type, size, note, picture",
+  "`/event image` — set or remove the picture of an event you made",
+  "`/event delete` — delete an event you made (here, or in game as your linked character)",
+  "`/event link` — link your Discord account to your WoW character (to sign up and make events)",
+  "`/event sync` — paste a Copy for Discord code from RUIN Muster (Manage Server or a sync role)",
+  "`/event help`, `/herald`, `/muster` — this list",
+  "Sign up with the buttons on each event post.",
+  "**In game:** `/event link <code>` links your character, `/event discord` copies Muster's events for `/event sync`, `/muster` opens RUIN Muster.",
+].join("\n");
+
+const MANAGE_GUILD = 1n << 5n, ADMINISTRATOR = 1n << 3n;
+// /event sync: members with Manage Server, or a role named in SYNC_ROLES.
+async function maySync(env, i) {
+  try { const p = BigInt((i.member && i.member.permissions) || "0"); if (p & (MANAGE_GUILD | ADMINISTRATOR)) return { ok: true }; } catch { /* not a number */ }
+  const names = String(env.SYNC_ROLES || "").split(",").map((r) => r.trim()).filter(Boolean);
+  if (!names.length) return { ok: false, why: "Only members with Manage Server can sync Muster's events here." };
+  const r = await hasRole(env, i, names, "sync Muster's events");
+  return r.ok ? r : { ok: false, why: r.why.replace(/ role can /, " role, or Manage Server, can ") };
+}
 
 const EPHEMERAL = 64;
 const PARTS = 5;
@@ -136,13 +157,35 @@ export async function interactions(req, env, ctx, deps) {
   if (i.type === 1) return reply({ type: 1 });                                  // PING
   if (!i.guild_id) return reply({ type: 4, data: { content: "Use this in your RUIN server.", flags: EPHEMERAL } });
 
-  if (i.type === 2 && i.data && i.data.name === "muster") {
-    const sub = (i.data.options || [])[0];
-    if (sub && sub.name === "sync") return reply(syncModal());
+  if (i.type === 2 && i.data && (i.data.name === "herald" || i.data.name === "muster")) {
+    return reply({ type: 4, data: { content: HELP, flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
   }
-  if (i.type === 2 && i.data && i.data.name === "link-character") {
-    ctx.waitUntil(trackReply(env, i, "link").catch((e) => console.error(e)));
-    return reply({ type: 4, data: { content: await linkReply(env, i), flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
+  if (i.type === 2 && i.data && i.data.name === "event") {
+    const sub = (i.data.options || [])[0];
+    if (sub && sub.name === "help") return reply({ type: 4, data: { content: HELP, flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
+    if (sub && sub.name === "sync") {
+      const ok = await maySync(env, i);
+      if (!ok.ok) return reply({ type: 4, data: { content: "❌ " + ok.why, flags: EPHEMERAL } });
+      return reply(syncModal());
+    }
+    if (sub && sub.name === "link") {
+      ctx.waitUntil(trackReply(env, i, "link").catch((e) => console.error(e)));
+      return reply({ type: 4, data: { content: await linkReply(env, i), flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
+    }
+    if (sub && sub.name === "delete") {
+      const r = await deleteCommand(env, i, sub);
+      return reply({ type: 4, data: { ...r, flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
+    }
+  }
+  // the buttons under /event delete's question: update that reply in place
+  if (i.type === 3 && i.data && i.data.custom_id === "dl-keep") {
+    return reply({ type: 7, data: { content: "Kept it: nothing was deleted.", components: [] } });
+  }
+  if (i.type === 3 && i.data && /^dl:/.test(i.data.custom_id || "")) {
+    let content;
+    try { content = await confirmDelete(env, i, i.data.custom_id.slice(3), deps); }
+    catch (e) { console.error(e); content = "❌ Something went wrong on RUIN's server. Try again in a minute."; }
+    return reply({ type: 7, data: { content, components: [], allowed_mentions: { parse: [] } } });
   }
   if (i.type === 4 && i.data && i.data.name === "event") {           // suggestions while typing
     let choices = [];
@@ -182,7 +225,9 @@ export async function interactions(req, env, ctx, deps) {
   return reply({ type: 4, data: { content: "RUIN Herald doesn't know that command yet.", flags: EPHEMERAL } });
 }
 
-// Registers /muster with Discord once per COMMANDS_VERSION (called from the cron job).
+// Registers the commands with Discord once per COMMANDS_VERSION (called from
+// the cron job). The set replaces the old one: /muster sync and
+// /link-character are gone, now /event sync and /event link.
 export async function registerCommands(env, force = false) {
   if (!env.DISCORD_BOT_TOKEN || !env.DISCORD_APP_ID) return { skipped: "bot token or app id missing" };
   const row = await env.DB.prepare("SELECT v FROM settings WHERE k = 'commands_v'").first();
@@ -203,9 +248,9 @@ export async function registerCommands(env, force = false) {
 // ---------------------------------------------------------------------------
 function howToLink(code) {
   return "To sign up from Discord, link your character once:\n" +
-    `**1.** In WoW, type \`/muster link ${code}\`\n` +
+    `**1.** In WoW, type \`/event link ${code}\`\n` +
     "**2.** When an officer's RUIN Scribe next syncs (usually within minutes), click again.\n" +
-    "The code works for 7 days. Use `/link-character` for a new one.";
+    "The code works for 7 days. Use `/event link` for a new one.";
 }
 
 async function linkReply(env, i) {

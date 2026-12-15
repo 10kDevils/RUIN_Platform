@@ -7,7 +7,7 @@
 //   - roster: the copy with the newest rosterT wins
 //   - sign-ups: the newest snapshot's list, plus any sign-up elsewhere that
 //     is newer than that snapshot (made after that scribe last saved)
-//   - deleted: a source (Scribe upload or /muster sync paste) sent its full
+//   - deleted: a source (Scribe upload or /event sync paste) sent its full
 //     list without the event, after the event's last edit, and nobody has
 //     sent a copy with it since
 
