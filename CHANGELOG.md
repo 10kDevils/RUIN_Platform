@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.18
+
+- **Uninstall the Scribe from its own window** (Scribe 0.1.9): double-click it and type `uninstall`, either where it shows it's running or at the first question. It stops the Scribe, takes it out of start-up, deletes its program files, and asks whether to delete its settings, token and log as well (keep them for a reinstall). From a command line, `ruin-scribe uninstall --all` does all of it.
+
 ## 0.1.17
 
 - **Reminders always come down.** Every "starts soon" reminder is now taken down 2 hours after its event starts, or as soon as the event is deleted, including reminders whose post had already gone and those of events the bot no longer keeps (it used to forget those after 30 days and leave the message up).

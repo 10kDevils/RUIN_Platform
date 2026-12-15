@@ -81,8 +81,13 @@ func install() error {
 func uninstall() error {
 	stopRunning()
 	_ = hidden(exec.Command("reg", "delete", runKey, "/v", runName, "/f")).Run()
-	fmt.Printf("RUIN Scribe stopped and won't start with Windows any more.\nYou can delete %s if you like.\n", installDir())
+	fmt.Println("RUIN Scribe stopped and won't start with Windows any more.")
 	return nil
+}
+
+// The copies install() made, and their folder (removed once empty).
+func programFiles() ([]string, string) {
+	return []string{installedExe(), hiddenExe(), hiddenExe() + ".tmp"}, installDir()
 }
 
 func autostartName() string { return "starts with Windows" }

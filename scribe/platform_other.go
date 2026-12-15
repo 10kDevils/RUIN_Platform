@@ -78,8 +78,11 @@ func uninstall() error {
 	stopRunning()
 	_ = os.Remove(unitPath())
 	_ = exec.Command("systemctl", "--user", "daemon-reload").Run()
-	fmt.Printf("RUIN Scribe stopped and won't start by itself any more.\nYou can delete %s if you like.\n", installedExe())
+	fmt.Println("RUIN Scribe stopped and won't start by itself any more.")
 	return nil
 }
+
+// The copy install() made (its folder is shared with other programs).
+func programFiles() ([]string, string) { return []string{installedExe()}, "" }
 
 func autostartName() string { return "starts when you log in" }

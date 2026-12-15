@@ -7,6 +7,8 @@
 //	                            run hidden and start by itself (or shows that it's running)
 //	ruin-scribe install         run hidden from now on and start with Windows / at login
 //	ruin-scribe uninstall       stop it and don't start by itself any more
+//	                            (uninstall --all: also delete its files, settings, token and log;
+//	                            double-clicking it offers the same: type uninstall)
 //	ruin-scribe run             watch in this window (run --background: hidden, logs to a file)
 //	ruin-scribe setup URL TOKEN save the server and token
 //	ruin-scribe add-path PATH   watch a WoW folder (or a RUIN_Muster.lua) it didn't find itself
@@ -31,7 +33,7 @@ import (
 	"time"
 )
 
-const version = "0.1.8"
+const version = "0.1.9"
 
 // WoW names a saved file after the addon (RUIN_Muster), not the variable in it (RUIN_MusterDB).
 const svName = "RUIN_Muster.lua"
@@ -554,6 +556,12 @@ func main() {
 		if err := uninstall(); err != nil {
 			fail(err)
 		}
+		if len(os.Args) > 2 && os.Args[2] == "--all" {
+			removeFiles(true)
+		} else {
+			removeFiles(false)
+			fmt.Println("Its settings, token and log are still in " + filepath.Dir(configPath()) + " (ruin-scribe uninstall --all deletes them too).")
+		}
 	case "run":
 		if len(os.Args) > 2 && os.Args[2] == "--background" {
 			runBackground(c)
@@ -615,12 +623,19 @@ func interactive(c *Config) {
 			}
 			fmt.Println("Updated.")
 		}
-		fmt.Println("Nothing else to do. (To stop it for good: ruin-scribe uninstall)")
-		pause()
+		fmt.Println("Nothing else to do.")
+		in := bufio.NewReader(os.Stdin)
+		if isUninstall(prompt(in, "Press Enter to close, or type uninstall and press Enter to remove RUIN Scribe from this PC: ")) {
+			uninstallHere(in)
+		}
 		return
 	}
 	in := bufio.NewReader(os.Stdin)
-	answer := strings.ToLower(prompt(in, fmt.Sprintf("Run RUIN Scribe hidden from now on? It %s and needs nothing from you. [Y/n] ", autostartName())))
+	answer := strings.ToLower(prompt(in, fmt.Sprintf("Run RUIN Scribe hidden from now on? It %s and needs nothing from you.\n[Y/n, or type uninstall to remove it from this PC] ", autostartName())))
+	if isUninstall(answer) {
+		uninstallHere(in)
+		return
+	}
 	if answer == "" || strings.HasPrefix(answer, "y") {
 		if err := install(); err != nil {
 			fail(err)
@@ -635,6 +650,56 @@ func interactive(c *Config) {
 	}
 	serveControl(l)
 	watch(c)
+}
+
+func isUninstall(s string) bool { return strings.EqualFold(strings.TrimSpace(s), "uninstall") }
+
+// uninstallHere: "uninstall" typed in the window a double-click opened.
+func uninstallHere(in *bufio.Reader) {
+	if err := uninstall(); err != nil {
+		fail(err)
+	}
+	all := strings.ToLower(prompt(in, "Also delete its settings (server address and token) and log? Say no to keep them for a reinstall. [y/N] "))
+	removeFiles(strings.HasPrefix(all, "y"))
+	fmt.Println("Done.")
+	pause()
+}
+
+// removeFiles deletes the copies the Scribe installed and, with settings,
+// its config (server address and token) and log. The program running right
+// now can't delete itself on Windows, so if it's one of them it says so.
+func removeFiles(settings bool) {
+	self, _ := os.Executable()
+	files, dir := programFiles()
+	for _, f := range files {
+		if samePath(self, f) {
+			fmt.Println("Delete " + f + " after closing this window (a program can't delete itself while it runs).")
+			continue
+		}
+		// Windows can hold a program's file for a moment after it stops
+		var err error
+		for i := 0; i < 20; i++ {
+			if err = os.Remove(f); err == nil || os.IsNotExist(err) {
+				err = nil
+				break
+			}
+			time.Sleep(250 * time.Millisecond)
+		}
+		if err != nil {
+			fmt.Println("Couldn't delete " + f + ": " + err.Error())
+		}
+	}
+	if dir != "" {
+		_ = os.Remove(dir) // only once empty
+	}
+	if settings {
+		cfg := filepath.Dir(configPath())
+		if err := os.RemoveAll(cfg); err != nil {
+			fmt.Println("Couldn't delete " + cfg + ": " + err.Error())
+		} else {
+			fmt.Println("Deleted its settings, token and log (" + cfg + ").")
+		}
+	}
 }
 
 func runBackground(c *Config) {

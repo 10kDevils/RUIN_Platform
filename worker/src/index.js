@@ -18,7 +18,7 @@ import { syncScheduled, extrasFor, pendingForGame, markSeen, pendingIds, retireS
 import { POST_LIFE, retirePosts, dropStoppedSeries, waitsForPrevious, sweepReminders } from "./weekly.js";
 import { applyLinkClaims, withDiscord, discordRowsFor, inbox } from "./signups.js";
 
-const VERSION = "0.1.17";
+const VERSION = "0.1.18";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 
