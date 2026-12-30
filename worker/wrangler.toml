@@ -1,3 +1,11 @@
+# Two bots from this one file:
+#   the top half        the TEST bot (RUIN TEST SERVER), Worker "ruin-platform",
+#                       deployed by every push to `main`
+#   [env.live] below    the LIVE bot (the main Discord), Worker "ruin-platform-live",
+#                       deployed by every push to `live` (npx wrangler deploy --env live)
+# They share code and nothing else: each has its own database, Discord
+# application, channels and secrets. Nothing in the top half carries over to
+# [env.live], so a new variable goes in both (test/config.test.js checks).
 name = "ruin-platform"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
@@ -11,6 +19,8 @@ database_name = "ruin-platform"
 database_id = "c44b5741-91c9-4519-8555-3dfd4b22d71d"
 
 [vars]
+# shown by /health, so it's plain which bot you're looking at
+HERALD = "test"
 # RUIN Herald on the Discord Developer Portal (General Information); neither is secret.
 DISCORD_APP_ID = "1579888119602225174"
 DISCORD_PUBLIC_KEY = "6e67b5d41fa6e6eb184f9093d49811b4fee50db1f5acab642d302e160e3ae71d"
@@ -29,7 +39,31 @@ DEFAULT_TIMEZONE = "America/Los_Angeles"
 [triggers]
 crons = ["*/5 * * * *"]
 
-# Set in the dashboard (Worker > Settings > Variables and Secrets):
+# ---------------------------------------------------------------------------
+# The live bot
+# ---------------------------------------------------------------------------
+[env.live]
+name = "ruin-platform-live"
+
+[env.live.triggers]
+crons = ["*/5 * * * *"]
+
+[[env.live.d1_databases]]
+binding = "DB"
+database_name = "ruin-platform-live"
+
+[env.live.vars]
+HERALD = "live"
+SIGNUP_ROLE = "Citizen"
+EVENT_ROLES = "Citizen, VIP, Patreon, Epic, Relic, Legendary"
+SYNC_ROLES = "Director, Commander, Officer, Lieutenant, Sergeant, Corporal, Technical, WRNT"
+DEFAULT_TIMEZONE = "America/Los_Angeles"
+# Until the live bot is in the main Discord, these are unset and it posts
+# nothing. Set them here or in the dashboard (they aren't secret):
+#   DISCORD_APP_ID, DISCORD_PUBLIC_KEY   the live application, General Information
+#   ROSTER_CHANNEL_ID                    the main Discord's roster channel
+
+# For each Worker, set in the dashboard (Worker > Settings > Variables and Secrets):
 #   EVENTS_CHANNEL_ID   the Discord channel event posts go to (right-click the channel > Copy Channel ID)
 # Secrets, set with `npx wrangler secret put <NAME>` (never in this file):
 #   DISCORD_BOT_TOKEN   the bot's token from the Discord Developer Portal

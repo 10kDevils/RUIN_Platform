@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.19
+
+- **A live bot beside the test bot.** `worker/wrangler.toml` now describes two bots with the same code and nothing else in common: the test bot (RUIN TEST SERVER, Worker `ruin-platform`, deployed from `main`) and the live bot (the main Discord, Worker `ruin-platform-live`, deployed from `live`). Each has its own database, Discord application, channels and secrets. Changes go to `main` first and reach the live bot when `live` is moved up to it. A test checks the live settings never point at the test server's. `/health` says which bot it is (`"herald"`).
+- **One Scribe can feed both bots** (Scribe 0.1.10): `ruin-scribe test-server <address> <token>` also sends every upload to a test bot; `test-server off` stops it. Only the main server's Discord sign-ups, events and deletions go into the game, so nothing tried on the test server reaches the org. The test bot's problems never hold up the live one.
+- `ruin-scribe setup` and `test-server` restart the hidden Scribe, so new settings apply at once.
+
 ## 0.1.18
 
 - **Uninstall the Scribe from its own window** (Scribe 0.1.9): double-click it and type `uninstall`, either where it shows it's running or at the first question. It stops the Scribe, takes it out of start-up, deletes its program files, and asks whether to delete its settings, token and log as well (keep them for a reinstall). From a command line, `ruin-scribe uninstall --all` does all of it.

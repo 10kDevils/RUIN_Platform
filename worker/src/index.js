@@ -18,7 +18,7 @@ import { syncScheduled, extrasFor, pendingForGame, markSeen, pendingIds, retireS
 import { POST_LIFE, retirePosts, dropStoppedSeries, waitsForPrevious, sweepReminders } from "./weekly.js";
 import { applyLinkClaims, withDiscord, discordRowsFor, inbox } from "./signups.js";
 
-const VERSION = "0.1.18";
+const VERSION = "0.1.19";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 
@@ -332,7 +332,7 @@ export default {
         const se = await env.DB.prepare("SELECT v FROM settings WHERE k = 'sched_error'").first();
         let discordEvents = true;
         try { const e = se && JSON.parse(se.v); if (e) discordEvents = e.why; } catch { /* fine */ }
-        return json({ ok: true, version: VERSION, discord: new Discord(env).ready, commands: Boolean(cmd), interactions: Boolean(env.DISCORD_PUBLIC_KEY), rosters: Boolean(env.ROSTER_CHANNEL_ID), discordEvents });
+        return json({ ok: true, version: VERSION, herald: env.HERALD || "test", discord: new Discord(env).ready, commands: Boolean(cmd), interactions: Boolean(env.DISCORD_PUBLIC_KEY), rosters: Boolean(env.ROSTER_CHANNEL_ID), discordEvents });
       }
       if (path === "/ingest" && req.method === "POST") return await ingest(req, env, ctx);
       if (path === "/discord-signups" && req.method === "GET") return await scribeInbox(req, env);

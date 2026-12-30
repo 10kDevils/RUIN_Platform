@@ -29,6 +29,30 @@ Addons can't reach the internet. Every RUIN client already keeps a copy of the o
 | `scribe/` | The Scribe, in Go. Builds one file each for Windows and Linux / Steam Deck |
 | `.github/workflows/scribe.yml` | Pushing a tag like `scribe-v0.1.0` builds both Scribes and attaches them to a release |
 
+## Test bot and live bot
+
+| | Test | Live |
+| --- | --- | --- |
+| Discord | RUIN TEST SERVER | the main Discord |
+| Deployed by a push to | `main` | `live` |
+| Worker and database | `ruin-platform` | `ruin-platform-live` |
+| Settings in `worker/wrangler.toml` | the top half | `[env.live]` |
+
+They share the code and nothing else. A change goes to `main`, gets tried on the test server, and then goes live with:
+```
+git push origin main:live
+```
+To undo a bad release, use **Deployments → Rollback** on the live Worker in Cloudflare.
+
+### Putting the live bot in the main Discord
+1. **Application:** at <https://discord.com/developers/applications>, make a second application named *RUIN Herald* (one application can't serve both bots: Discord sends its button presses and commands to one address). Turn off **Public Bot**. Rename the first one *RUIN Herald (Test)*.
+2. **Worker:** create the D1 database `ruin-platform-live` and put its ID under `[[env.live.d1_databases]]`. Create a Worker named `ruin-platform-live` from this repository: root directory `worker`, production branch `live`, deploy command `npx wrangler deploy --env live`, builds for other branches off. On the test Worker, builds for other branches must be off too.
+3. **Settings:** put the new application's `DISCORD_APP_ID` and `DISCORD_PUBLIC_KEY`, and the main Discord's `EVENTS_CHANNEL_ID` and `ROSTER_CHANNEL_ID`, in the live Worker's dashboard or `[env.live.vars]`. Add `DISCORD_BOT_TOKEN` and a new `ADMIN_SECRET` as secrets.
+4. **Invite and address:** invite the new application with the link in step 1 of the setup below, using its own ID, and set its Interactions Endpoint URL to `https://ruin-platform-live.<you>.workers.dev/interactions`.
+5. **Scribes:** make each officer a token on the live Worker. An officer already running a Scribe runs `ruin-scribe setup <live address> <live token>`. To keep the test bot fed as well, one of them also runs `ruin-scribe test-server <test address> <test token>`.
+
+The first upload posts every upcoming event and every guild's roster. Members link their characters again with `/event link`, since links are kept per bot.
+
 ## Setting it up (once, about 20 minutes)
 
 ### 1. The Discord bot
@@ -75,7 +99,7 @@ Make a token for each officer who will run a Scribe (PowerShell or any terminal)
 ```
 curl.exe -X POST https://ruin-platform.<you>.workers.dev/admin/scribes -H "Authorization: Bearer <ADMIN_SECRET>" -d "{\"name\":\"Tyler\"}"
 ```
-Each officer then double-clicks `ruin-scribe.exe` (Windows) or runs `ruin-scribe-linux` (Steam Deck, in Desktop Mode). The first time, it asks for the address and token, finds WoW on its own, and offers to run hidden: it then starts with Windows (or at login) and shows no window. Double-clicking it again shows whether it's running and when it last uploaded; a newer download updates it. To remove it, double-click it and type `uninstall` (in the window that shows it's running, or at the first question); it stops it, takes it out of start-up, deletes its program files and offers to delete its settings, token and log too. From a command line: `ruin-scribe uninstall` (keeps the settings) or `ruin-scribe uninstall --all`. Its log is `scribe.log` next to its settings. If it doesn't find your install, run `ruin-scribe add-path "D:\Battle.net\World of Warcraft"`.
+Each officer then double-clicks `ruin-scribe.exe` (Windows) or runs `ruin-scribe-linux` (Steam Deck, in Desktop Mode). The first time, it asks for the address and token, finds WoW on its own, and offers to run hidden: it then starts with Windows (or at login) and shows no window. Double-clicking it again shows whether it's running and when it last uploaded; a newer download updates it. To remove it, double-click it and type `uninstall` (in the window that shows it's running, or at the first question); it stops it, takes it out of start-up, deletes its program files and offers to delete its settings, token and log too. From a command line: `ruin-scribe uninstall` (keeps the settings) or `ruin-scribe uninstall --all`. Its log is `scribe.log` next to its settings. `ruin-scribe test-server <address> <token>` sends the same uploads to a test bot as well (nothing comes back from it into the game). If it doesn't find your install, run `ruin-scribe add-path "D:\Battle.net\World of Warcraft"`.
 
 To list scribes, send `GET /admin/scribes`. To cut one off, send `POST /admin/scribes/<id>/revoke`. If someone deletes posts in the channel, `POST /admin/resync` reposts everything.
 
@@ -86,7 +110,7 @@ Everything lives in one Cloudflare account and one Discord application. To hand 
 Muster events (title, type, time, size, description, the rally zone but no coordinates, who signed up with role and class, roster groups and soft reserves) and each guild's roster (name, class, level, last online). Practice events, officer notes, Watch cases, chat and BattleTag hashes never leave the game. The events channel's Discord permissions decide who can see the posts.
 
 ## Development
-`cd worker && npm test` runs the unit tests (merging, codes, rosters, dates and times, command definitions). The end-to-end tests run a local Worker against `test/fake-discord.mjs` (`npm run e2e` runs both in Node, no wrangler needed): `test/e2e-interactions.mjs` (paste, buttons, linking, replies) and `test/e2e-events.mjs` (events made in Discord, Discord events, pictures). `cd scribe && go test ./...` runs the Scribe's tests. For a local run, put `DISCORD_API` (a stand-in such as `node test/fake-discord.mjs`), `DISCORD_BOT_TOKEN`, `ADMIN_SECRET` and `EVENTS_CHANNEL_ID` in `worker/.dev.vars`, then run `npm run db:init:local` and `npm run dev`.
+`cd worker && npm test` runs the unit tests (merging, codes, rosters, dates and times, command definitions, the two bots' settings). The end-to-end tests run a local Worker against `test/fake-discord.mjs` (`npm run e2e` runs both in Node, no wrangler needed): `test/e2e-interactions.mjs` (paste, buttons, linking, replies) and `test/e2e-events.mjs` (events made in Discord, Discord events, pictures). `cd scribe && go test ./...` runs the Scribe's tests. For a local run, put `DISCORD_API` (a stand-in such as `node test/fake-discord.mjs`), `DISCORD_BOT_TOKEN`, `ADMIN_SECRET` and `EVENTS_CHANNEL_ID` in `worker/.dev.vars`, then run `npm run db:init:local` and `npm run dev`.
 
 ## Coming next
 Discord sign-in for a web dashboard (census, roster, attendance, loot history).

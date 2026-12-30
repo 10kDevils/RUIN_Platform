@@ -11,6 +11,7 @@
 //	                            double-clicking it offers the same: type uninstall)
 //	ruin-scribe run             watch in this window (run --background: hidden, logs to a file)
 //	ruin-scribe setup URL TOKEN save the server and token
+//	ruin-scribe test-server URL TOKEN   also upload to a test bot (test-server off stops it)
 //	ruin-scribe add-path PATH   watch a WoW folder (or a RUIN_Muster.lua) it didn't find itself
 //	ruin-scribe once            upload now and exit
 //	ruin-scribe status          show what it watches and whether it's running
@@ -33,7 +34,7 @@ import (
 	"time"
 )
 
-const version = "0.1.9"
+const version = "0.1.10"
 
 // WoW names a saved file after the addon (RUIN_Muster), not the variable in it (RUIN_MusterDB).
 const svName = "RUIN_Muster.lua"
@@ -42,6 +43,19 @@ type Config struct {
 	Server string   `json:"server"`
 	Token  string   `json:"token"`
 	Paths  []string `json:"paths,omitempty"` // extra WoW folders or saved files
+	// A second, test bot that gets the same uploads. Nothing comes back from
+	// it: only Server's Discord sign-ups and events go into the game, since
+	// Muster shares whatever it reads with the whole org.
+	TestServer string `json:"testServer,omitempty"`
+	TestToken  string `json:"testToken,omitempty"`
+}
+
+// testConfig is the test bot as a Config of its own, or nil if there's none.
+func (c *Config) testConfig() *Config {
+	if c.TestServer == "" || c.TestToken == "" {
+		return nil
+	}
+	return &Config{Server: c.TestServer, Token: c.TestToken, Paths: c.Paths}
 }
 
 func configPath() string {
@@ -391,6 +405,23 @@ func syncNow(c *Config) (time.Time, error) {
 	return mtime, nil
 }
 
+// syncTest sends the same save to the test bot, if there is one. Its problems
+// are only logged: they never hold up, or show as a problem with, the real one.
+func syncTest(c *Config, path string, mtime time.Time) error {
+	t := c.testConfig()
+	if t == nil || path == "" {
+		return nil
+	}
+	r, err := upload(t, path, mtime)
+	if err != nil {
+		return err
+	}
+	if r.Ignored == "" {
+		logf("Test bot: uploaded %d events and %d guild rosters (%d changed).", r.Events, r.Rosters, r.Changed)
+	}
+	return nil
+}
+
 func shortPath(p string) string {
 	parts := strings.Split(filepath.ToSlash(p), "/")
 	for i, s := range parts {
@@ -417,7 +448,7 @@ func watch(c *Config) {
 	if p, _ := newest(files); p != "" {
 		setState(func(s *statusInfo) { s.Watching = shortPath(p) })
 	}
-	var sent time.Time
+	var sent, testSent, testRetry time.Time
 	lastScan := time.Now()
 	var lastInbox time.Time
 	for {
@@ -432,6 +463,14 @@ func watch(c *Config) {
 			}
 		}
 		path, mtime := newest(files)
+		if path != "" && mtime.After(testSent) && time.Since(mtime) > 3*time.Second && time.Now().After(testRetry) {
+			if err := syncTest(c, path, mtime); err != nil {
+				logf("Test bot: upload failed: %v (will retry)", err)
+				testRetry = time.Now().Add(5 * time.Minute)
+			} else {
+				testSent = mtime
+			}
+		}
 		// wait until the game has finished writing
 		if path != "" && mtime.After(sent) && time.Since(mtime) > 3*time.Second {
 			if _, err := syncNow(c); err != nil {
@@ -464,14 +503,55 @@ func checkServer(server string) error {
 	return nil
 }
 
-func setup(c *Config, server, token string) error {
+// serverURL tidies an address someone typed and checks that it answers.
+func serverURL(server string) (string, error) {
 	if !strings.HasPrefix(server, "http") {
 		server = "https://" + server
 	}
+	server = strings.TrimRight(server, "/")
 	if err := checkServer(server); err != nil {
-		return fmt.Errorf("can't reach %s: %w", server, err)
+		return "", fmt.Errorf("can't reach %s: %w", server, err)
 	}
-	c.Server, c.Token = strings.TrimRight(server, "/"), token
+	return server, nil
+}
+
+// setTestServer adds, replaces or ("off") removes the test bot.
+func setTestServer(c *Config, server, token string) error {
+	if server == "off" {
+		c.TestServer, c.TestToken = "", ""
+		return c.save()
+	}
+	server, err := serverURL(server)
+	if err != nil {
+		return err
+	}
+	if server == c.Server {
+		return errors.New("that's the server this Scribe already uses; point it at the live one first (ruin-scribe setup URL TOKEN)")
+	}
+	c.TestServer, c.TestToken = server, token
+	return c.save()
+}
+
+// restartIfRunning: the hidden Scribe reads its settings when it starts.
+func restartIfRunning() {
+	if runningStatus() == nil {
+		return
+	}
+	if err := install(); err != nil {
+		fail(err)
+	}
+	fmt.Println("Restarted the hidden Scribe with the new settings.")
+}
+
+func setup(c *Config, server, token string) error {
+	server, err := serverURL(server)
+	if err != nil {
+		return err
+	}
+	if server == c.TestServer { // it can't be both
+		c.TestServer, c.TestToken = "", ""
+	}
+	c.Server, c.Token = server, token
 	if err := c.save(); err != nil {
 		return err
 	}
@@ -508,6 +588,25 @@ func main() {
 		if err := setup(c, os.Args[2], os.Args[3]); err != nil {
 			fail(err)
 		}
+		restartIfRunning()
+	case "test-server":
+		off := len(os.Args) == 3 && os.Args[2] == "off"
+		if !off && len(os.Args) != 4 {
+			fail(errors.New("usage: ruin-scribe test-server <server URL> <token>, or test-server off"))
+		}
+		token := ""
+		if !off {
+			token = os.Args[3]
+		}
+		if err := setTestServer(c, os.Args[2], token); err != nil {
+			fail(err)
+		}
+		if off {
+			fmt.Println("Saved. Uploads go to " + c.Server + " only.")
+		} else {
+			fmt.Println("Saved. Uploads go to " + c.Server + " and to the test bot at " + c.TestServer + ".")
+		}
+		restartIfRunning()
 	case "add-path":
 		if len(os.Args) != 3 {
 			fail(errors.New("usage: ruin-scribe add-path <WoW folder or RUIN_Muster.lua>"))
@@ -528,8 +627,15 @@ func main() {
 		if _, err := syncNow(c); err != nil {
 			fail(err)
 		}
+		path, mtime := newest(c.files())
+		if err := syncTest(c, path, mtime); err != nil {
+			fmt.Println("Test bot:", err)
+		}
 	case "status":
 		fmt.Printf("RUIN Scribe %s\nConfig: %s\nServer: %s\n", version, configPath(), c.Server)
+		if c.TestServer != "" {
+			fmt.Printf("Test bot: %s\n", c.TestServer)
+		}
 		if st := runningStatus(); st != nil {
 			fmt.Printf("Running in the background (version %s, since %s). Last upload: %s.\n", st.Version, st.Started, orNever(st.LastUpload))
 			if st.LastError != "" {
@@ -579,7 +685,7 @@ func main() {
 	case "":
 		interactive(c)
 	default:
-		fail(fmt.Errorf("unknown command %q (setup, add-path, once, status, run)", cmd))
+		fail(fmt.Errorf("unknown command %q (setup, test-server, add-path, once, status, run)", cmd))
 	}
 }
 
