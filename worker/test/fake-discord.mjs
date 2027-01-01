@@ -9,6 +9,7 @@ let next = 1000;
 const replies = [];
 
 const removed = [];
+const buttons = {};
 const byToken = {};                     // interaction token -> latest reply text
 const sched = new Map();                // Discord events (guild scheduled events)
 let forbidSched = false;
@@ -36,7 +37,7 @@ http.createServer((req, res) => {
     if (req.url === "/_img/cover.png") { res.writeHead(200, { "Content-Type": "image/png" }); return res.end(PNG); }
     if (req.url === "/_sched") return send(200, [...sched.values()]);
     if (req.url === "/_forbid_sched") { forbidSched = !forbidSched; return send(200, { forbidSched }); }
-    if (req.url.startsWith("/_reply/")) return send(200, { content: byToken[req.url.slice(8)] ?? null });
+    if (req.url.startsWith("/_reply/")) return send(200, { content: byToken[req.url.slice(8)] ?? null, components: buttons[req.url.slice(8)] });
     if (req.url === "/_threads") return send(200, [...threads.entries()].map(([id, t]) => ({ id, ...t })));
     if (req.url === "/_forbid_threads") { forbidThreads = !forbidThreads; return send(200, { forbidThreads }); }
     if (req.url === "/_forbid_files") { forbidFiles = !forbidFiles; return send(200, { forbidFiles }); }
@@ -64,6 +65,9 @@ http.createServer((req, res) => {
     if (ch && goneThreads.has(ch[1])) return send(404, { message: "Unknown Channel", code: 10003 });
     if (ch && req.method === "PATCH") { Object.assign(threads.get(ch[1]), JSON.parse(body)); console.log("PATCH thread", body); return send(200, { id: ch[1] }); }
     if (ch && req.method === "GET") return send(200, { id: ch[1], guild_id: "680969721348227075" });
+    if (req.url.startsWith("/_interested/")) { const [, , ev, u] = req.url.split("/"); sched.get(ev).users = [u]; return send(200, {}); }
+    const eu = req.url.match(/^\/guilds\/\w+\/scheduled-events\/(\w+)\/users\?limit=1&after=(\d+)$/);
+    if (eu) return send(200, (sched.get(eu[1])?.users || []).filter((u) => BigInt(u) > BigInt(eu[2])).slice(0, 1).map((u) => ({ guild_scheduled_event_id: eu[1], user: { id: u } })));
     const se = req.url.match(/^\/guilds\/(\w+)\/scheduled-events(?:\/(\w+))?$/);
     if (se) {
       if (forbidSched) return send(403, { message: "Missing Permissions", code: 50013 });
@@ -91,7 +95,7 @@ http.createServer((req, res) => {
     if (req.url.startsWith("/applications/")) { console.log(req.method, req.url, "commands:", JSON.parse(body).map((c) => c.name).join(",")); return send(200, JSON.parse(body)); }
     if (req.url === "/_removed") return send(200, removed);
     if (req.url.startsWith("/webhooks/") && req.method === "DELETE") { const tok = req.url.split("/")[3]; console.log("DELETE interaction reply", tok); removed.push(tok); return send(204); }
-    if (req.url.startsWith("/webhooks/")) { const msg = JSON.parse(body); console.log(req.method, "interaction reply:", msg.content); replies.push(msg.content); byToken[req.url.split("/")[3]] = msg.content; return send(200, {}); }
+    if (req.url.startsWith("/webhooks/")) { const msg = JSON.parse(body); console.log(req.method, "interaction reply:", msg.content); replies.push(msg.content); byToken[req.url.split("/")[3]] = msg.content; buttons[req.url.split("/")[3]] = msg.components; return send(200, {}); }
     if (req.url === "/_replies") return send(200, replies);
     const m = req.url.match(/^\/channels\/(\w+)\/messages(?:\/(\w+))?$/);
     if (!m) return send(404, { message: "Unknown" });

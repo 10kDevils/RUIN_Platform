@@ -1,5 +1,6 @@
 // One message in the events channel listing every upcoming event, soonest
-// first, each linked to its post. It's edited in place as events and sign-ups
+// first. Sign up opens a pop-up (popups.js), so nobody is moved to the post;
+// the ones listed a line each link to theirs. It's edited in place as events and sign-ups
 // change, and drops an event when it starts. When a new event is posted below
 // it, the timer posts it again at the bottom, where the channel opens.
 //
@@ -64,7 +65,7 @@ export function timelineMessage(events, guild, channel, icons = {}) {
     ].filter((x) => x && x !== "-# ").join("\n");
     if (len + body.length > LIMIT - 700) break;
     len += body.length;
-    cards.push(line, link(ev) ? { type: 9, components: [text(body)], accessory: { type: 2, style: 5, label: "Sign up", url: link(ev) } } : text(body));
+    cards.push(line, { type: 9, components: [text(body)], accessory: { type: 2, style: 2, label: "Sign up", custom_id: `op:${ev.id}` } });
   }
   inner.push(...cards);
   const rest = events.slice(cards.length / 2), lines = [];

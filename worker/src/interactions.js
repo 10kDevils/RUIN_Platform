@@ -16,13 +16,14 @@
 
 import { trackReply } from "./replies.js";
 import { ROLE } from "./discord.js";
-import { EVENT_COMMAND, eventsGuild, createEvent, imageCommand, autocomplete, deleteCommand, confirmDelete } from "./events.js";
+import { EVENT_COMMAND, eventsGuild, createEvent, imageCommand, pictureFor, setPicture, interestedLink, autocomplete, deleteCommand, confirmDelete } from "./events.js";
 import { mirrorCommand, knownGuilds } from "./mirrors.js";
 import { upcomingCommand } from "./feeds.js";
+import { signupPopup, picturePopup, chosen } from "./popups.js";
 import { decodeCode, payloadEvents } from "./code.js";
 import { hasSignupRole, hasRole, issueCode, linkOf, recordSignup, applyLinkClaims } from "./signups.js";
 
-export const COMMANDS_VERSION = "6";
+export const COMMANDS_VERSION = "7";
 export const COMMANDS = [EVENT_COMMAND, {
   name: "herald",
   description: "The list of RUIN Herald's commands",
@@ -40,14 +41,14 @@ export const COMMANDS = [EVENT_COMMAND, {
 export const HELP = [
   "**RUIN Herald** — RUIN Muster events, here and in game",
   "`/event create` — make an event: title, date, time, type, size, note, picture",
-  "`/event image` — set or remove the picture of an event you made",
+  "`/event image` — add, change or remove the picture of an event you made",
   "`/event delete` — delete an event you made (here, or in game as your linked character)",
   "`/event link` — link your Discord account to your WoW character (to sign up and make events)",
   "`/event sync` — paste a Copy for Discord code from RUIN Muster (Manage Server or a sync role)",
   "`/event mirror` — copy the event posts to the channel you use it in, sign-ups shared (Manage Server)",
   "`/event upcoming` — post just the upcoming events in the channel you use it in, every 6 hours or as you choose (Manage Server)",
   "`/event help`, `/herald`, `/muster` — this list",
-  "Sign up with the buttons on each event post.",
+  "Sign up with the buttons on each event post, or with Sign up on the upcoming events message.",
   "**In game:** `/event link <code>` links your character, `/event discord` copies Muster's events for `/event sync`, `/muster` opens RUIN Muster.",
 ].join("\n");
 
@@ -147,12 +148,13 @@ export async function handlePaste(env, interaction, { applySnapshot }) {
   return msg;
 }
 
-async function editOriginal(env, token, content) {
+async function editOriginal(env, token, msg) {
+  const { content, components } = typeof msg === "string" ? { content: msg } : msg;
   const base = env.DISCORD_API || "https://discord.com/api/v10";
   await fetch(`${base}/webhooks/${env.DISCORD_APP_ID}/${token}/messages/@original`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ content, allowed_mentions: { parse: [] } }),
+    body: JSON.stringify({ content, ...(components ? { components } : {}), allowed_mentions: { parse: [] } }),
   });
 }
 
@@ -212,6 +214,15 @@ export async function interactions(req, env, ctx, deps) {
     } catch (e) { console.error(e); }
     return reply({ type: 8, data: { choices } });
   }
+  // adding a picture: /event image without one, or the button after /event create
+  const opts = i.type === 2 && i.data && i.data.name === "event" && (i.data.options || [])[0];
+  const wants = opts && opts.name === "image" && !(opts.options || []).some((o) => o.name === "image" || (o.name === "remove" && o.value))
+    ? String((opts.options || []).find((o) => o.name === "event")?.value || "")
+    : i.type === 3 && i.data && /^ip:/.test(i.data.custom_id || "") ? i.data.custom_id.slice(3) : null;
+  if (wants !== null) {
+    const r = await pictureFor(env, i, wants);
+    return reply(r.error ? { type: 4, data: { content: r.error, flags: EPHEMERAL, allowed_mentions: { parse: [] } } } : picturePopup(wants, r.ev.title));
+  }
   if (i.type === 2 && i.data && i.data.name === "event") {
     const sub = (i.data.options || [])[0];
     if (sub && ["create", "image", "mirror", "upcoming"].includes(sub.name)) {
@@ -228,9 +239,32 @@ export async function interactions(req, env, ctx, deps) {
     }
   }
   if (i.type === 3 && i.data && /^su:/.test(i.data.custom_id || "")) {
-    const content = await signupButton(env, i, ctx, deps);
+    const content = await signUp(env, i, ctx, deps, i.data.custom_id.slice(3, -2), i.data.custom_id.slice(-1));
     ctx.waitUntil(trackReply(env, i, "ev:" + i.data.custom_id.slice(3, -2)).catch((e) => console.error(e)));
     return reply({ type: 4, data: { content, flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
+  }
+  // Sign up on an upcoming events message: a pop-up, then what was picked in it
+  if (i.type === 3 && i.data && /^op:/.test(i.data.custom_id || "")) {
+    const r = await mayJoin(env, i, deps, i.data.custom_id.slice(3));
+    if (!r.error) return reply(signupPopup(await deps.shownEvent(env, r.row), r.link.guid));
+    ctx.waitUntil(trackReply(env, i, "list").catch((e) => console.error(e)));
+    return reply({ type: 4, data: { content: r.error, flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
+  }
+  if (i.type === 5 && i.data && /^sg:/.test(i.data.custom_id || "")) {
+    const content = await signUp(env, i, ctx, deps, i.data.custom_id.slice(3), String(chosen(i.data, "role") || ""));
+    ctx.waitUntil(trackReply(env, i, "list").catch((e) => console.error(e)));
+    return reply({ type: 4, data: { content, flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
+  }
+  if (i.type === 5 && i.data && /^img:/.test(i.data.custom_id || "")) {
+    const eventId = i.data.custom_id.slice(4);
+    ctx.waitUntil(trackReply(env, i, "image:" + eventId).catch((e) => console.error(e)));
+    ctx.waitUntil((async () => {
+      let msg;
+      try { msg = await setPicture(env, i, eventId, chosen(i.data, "picture"), deps); }
+      catch (e) { console.error(e); msg = "❌ Something went wrong on RUIN's server. Try again in a minute."; }
+      await editOriginal(env, i.token, msg).catch((e) => console.error(e));
+    })());
+    return reply({ type: 5, data: { flags: EPHEMERAL } });
   }
   if (i.type === 5 && i.data && i.data.custom_id === "muster_sync") {
     // answer within Discord's 3 seconds, then do the work and fill in the reply
@@ -282,25 +316,32 @@ async function linkReply(env, i) {
   return (link ? `You're linked to **${link.name}**. To link another character instead:\n` : "") + howToLink(code);
 }
 
-async function signupButton(env, i, ctx, deps) {
-  const id = i.data.custom_id;
-  const role = id.slice(-1);
-  const eventId = id.slice(3, -2);
-  if (role === "D") return "DPS is now Melee or Ranged: the post's buttons update within a few minutes.";
-  if (!["T", "H", "M", "R", "X"].includes(role) || !eventId) return "❌ That button is out of date.";
+// May this member sign up for this event? { row, link }, or { error } to show.
+async function mayJoin(env, i, deps, eventId) {
   const user = (i.member && i.member.user) || {};
   const allowed = await hasSignupRole(env, i);
-  if (!allowed.ok) return "❌ " + allowed.why;
+  if (!allowed.ok) return { error: "❌ " + allowed.why };
   const link = await linkOf(env, user.id);
-  if (!link) return howToLink(await issueCode(env, user));
-  const row = await env.DB.prepare("SELECT id, data, at, alive FROM events WHERE id = ?").bind(eventId).first();
+  if (!link) return { error: howToLink(await issueCode(env, user)) };
+  const row = await env.DB.prepare("SELECT * FROM events WHERE id = ?").bind(eventId).first();
   const nowS = Math.floor(Date.now() / 1000);
-  if (!row || !row.alive || nowS >= row.at + deps.keepAfter) return "That event has ended or was deleted.";
+  if (!row || !row.alive || nowS >= row.at + deps.keepAfter) return { error: "That event has ended or was deleted." };
+  return { row, link };
+}
+
+async function signUp(env, i, ctx, deps, eventId, role) {
+  if (role === "D") return "DPS is now Melee or Ranged: the post's buttons update within a few minutes.";
+  if (!["T", "H", "M", "R", "X"].includes(role) || !eventId) return "❌ That button is out of date.";
+  const r = await mayJoin(env, i, deps, eventId);
+  if (r.error) return r.error;
+  const { row, link } = r;
   const ev = JSON.parse(row.data);
   await recordSignup(env, eventId, link, role);
   ctx.waitUntil(deps.syncDiscord(env, [eventId]).catch((e) => console.error(e)));
-  const what = ROLE[role];
   const title = String(ev.title || "the event").replace(/[*_~`|]/g, "");
-  return (role === "X" ? `Withdrew **${link.name}** from **${title}**.` : `✅ Signed up **${link.name}** as **${what}** for **${title}** (<t:${ev.at}:f>).`) +
-    "\nMuster in game gets it when an officer's RUIN Scribe next syncs.";
+  const later = "\nMuster in game gets it when an officer's RUIN Scribe next syncs.";
+  if (role === "X") return `Withdrew **${link.name}** from **${title}**.` + later;
+  const event = await interestedLink(env, i, eventId).catch((e) => { console.error(e); return null; });
+  return `✅ Signed up **${link.name}** as **${ROLE[role]}** for **${title}** (<t:${ev.at}:f>).` + later +
+    (event ? `\nDiscord only lets you mark yourself Interested. One more click does it: ${event}` : "");
 }

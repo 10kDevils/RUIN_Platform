@@ -128,6 +128,48 @@ check(/Picture added/.test(r), "whoever is linked to the posting character can a
 r = await event("image", [o("event", "game2"), o("image", "att1")], kaelen, { attachments: img });
 check(/Only whoever made/.test(r), "but not to someone else's");
 
+console.log("Pop-ups");
+{
+  const ask = (type, m, data, token = tok()) => send({ type, token, guild_id: G, member: m, data });
+  const upload = (eventId, file = img.att1) => ({ custom_id: `img:${eventId}`, components: [{ type: 18, component: { type: 19, custom_id: "picture", values: ["att1"] } }], resolved: { attachments: { att1: file } } });
+  const image = (m, options) => ask(2, m, { name: "event", options: [{ type: 1, name: "image", options }] });
+  let p = await image(kaelen, [o("event", "game1")]);
+  check(p.type === 9 && p.data.custom_id === "img:game1" && p.data.title === "Blackwing Lair" && p.data.components[0].component.type === 19, "/event image with just the event opens an upload window");
+  check(/Only whoever made/.test((await image(other, [o("event", "game1")])).data.content), "not for someone else's event");
+  await event("image", [o("event", "game1"), o("remove", true)], kaelen);
+  let token = tok();
+  check((await ask(5, kaelen, upload("game1"), token)).type === 5 && /Picture added/.test(await replyOf(token)), "what's uploaded there becomes the picture");
+  check(postOf(await messages(), "Blackwing Lair").embeds[0].image, "and shows on the post");
+  token = tok(); await ask(5, other, upload("game1"), token);
+  check(/Only whoever made/.test(await replyOf(token)), "checked again when it's sent");
+  token = tok();
+  await send({ type: 2, token, guild_id: G, member: kaelen, data: { name: "event", options: [{ type: 1, name: "create", options: [o("title", "Pic Later"), o("date", "tomorrow"), o("time", "9pm")] }] } });
+  await replyOf(token);
+  const b = (await (await fetch(fake + "/_reply/" + token)).json()).components?.[0].components[0];
+  p = await ask(3, kaelen, { custom_id: b?.custom_id });
+  check(b?.label === "Add a picture" && p.type === 9 && p.data.title === "Pic Later", "an event made without a picture offers the same window");
+
+  const citizen = member("77", ["r-test"]);
+  const pick = (ev, role, m = citizen) => ask(5, m, { custom_id: `sg:${ev}`, components: [{ type: 10 }, { type: 18, component: { type: 21, custom_id: "role", value: role } }] });
+  check(/role can sign up/.test((await ask(3, stranger, { custom_id: "op:game2" })).data.content), "Sign up on the list: not without the role");
+  check(/link your character/.test((await ask(3, member("66", ["r-test"]), { custom_id: "op:game2" })).data.content), "nor without a linked character");
+  p = await ask(3, citizen, { custom_id: "op:game2" });
+  const radio = () => p.data.components[1].component;
+  check(p.type === 9 && p.data.title === "Zul'Gurub" && /Healer.* 0/.test(p.data.components[0].content) && radio().options.map((x) => x.value).join("") === "THMR", "it opens the event in a pop-up, with the roles to pick");
+  let a = (await pick("game2", "H")).data.content;
+  const ev = (await scheduled()).find((x) => x.name === "Zul'Gurub");
+  check(/Signed up \*\*Kaelen Dawnstrider\*\* as \*\*Healer/.test(a) && a.includes(`https://discord.com/events/${G}/${ev.id}`), "picking one signs up, with the Discord event to mark Interested");
+  await wait(800);
+  check(/Kaelen/.test(JSON.stringify(postOf(await messages(), "Zul'Gurub").embeds)), "and the post shows it");
+  p = await ask(3, citizen, { custom_id: "op:game2" });
+  check(radio().options.find((x) => x.default)?.value === "H" && radio().options.length === 5, "opened again, it has the role picked and Withdraw");
+  await fetch(`${fake}/_interested/${ev.id}/77`);
+  a = (await pick("game2", "T")).data.content;
+  check(/as \*\*Tank/.test(a) && !/Interested/.test(a), "already Interested: not asked again");
+  check(/Withdrew/.test((await pick("game2", "X")).data.content) && /ended or was deleted/.test((await pick("nope", "T")).data.content), "withdrawing works there too");
+  await wait(500);
+}
+
 console.log("Deleted in game");
 // Muster added Molten Core from Discord and says so; the officer then deleted it
 await up({ snap: nowS() + 240, events: [{ ...ony, signups: {} }, bwl, zg], seen: [id] });
@@ -225,7 +267,7 @@ console.log("The timeline of upcoming events");
   const d = words(l), all = await messages();
   const post = all.find((m) => m.embeds?.[0]?.title === "Later Raid");
   check(!more && l.channel === "111" && d.indexOf("Sooner") < d.indexOf("Later Raid") && !/Started Raid/.test(d), "one message, soonest first, without what has started");
-  check(d.includes(`https://discord.com/channels/${G}/111/${post.id}`) && d.includes("**0/40** signed up"), "with a link to each post and how many signed up");
+  check(/"op:/.test(d) && d.includes("**0/40** signed up"), "with a sign-up button and how many signed up");
   check(all.filter((m) => m.channel === "111").every((m) => Number(m.id) <= Number(l.id)), "below every event post");
   await tick();
   check((await lists())[0].id === l.id, "it stays put when nothing is new");

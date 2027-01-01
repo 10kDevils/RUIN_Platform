@@ -2,7 +2,7 @@
 
 Takes RUIN data out of the game, for org members only. It does two things: **RUIN Muster events show up in Discord**, and **every guild's roster** (name, class, level, last online) is kept up to date in a roster channel, with a thread for each guild. Each event gets its own post with the time in every reader's local time, role counts against what's needed, who signed up, the roster and soft reserves. The post updates as people sign up in game. A reminder goes out 15 minutes before the start. Two hours after the start the post and its reminder come down; a weekly event's post instead changes to next week's event (with fresh sign-ups), so each series has one post. If nobody who can manage the series has been in game since it started, RUIN Herald posts next week itself, with the id RUIN Muster would give it. Deleting an event in game deletes its post. Every event also gets a matching **Discord event** in the server's Events list.
 
-Members can also work from Discord: sign up with the buttons on a post, **make events** with `/event create`, give an event a picture with `/event image`, and **delete** one they made with `/event delete`. Every command starts with `/event`; `/herald` or `/muster` lists them. Events made in Discord reach RUIN Muster in game through an officer's Scribe, so the whole org sees them in both places.
+Members can also work from Discord: sign up with the buttons on a post or in a pop-up from the upcoming events message (the reply then links the Discord event, as only members themselves can press Interested), **make events** with `/event create`, give an event a picture with `/event image`, and **delete** one they made with `/event delete`. Every command starts with `/event`; `/herald` or `/muster` lists them. Events made in Discord reach RUIN Muster in game through an officer's Scribe, so the whole org sees them in both places.
 
 ```
  WoW (RUIN Muster) ──saves on logout or /reload──▶ RUIN_Muster.lua
@@ -69,7 +69,7 @@ On the Developer Portal, under **General Information**, set **Interactions Endpo
 | Command | Who | What |
 | --- | --- | --- |
 | `/event create` | `EVENT_ROLES` | Make an event: title, date, time, time zone (remembered), type, size, note, picture |
-| `/event image` | `EVENT_ROLES` | Set or remove an event's picture: only its creator, or members with Manage Events |
+| `/event image` | `EVENT_ROLES` | Add, change or remove an event's picture (with just the event, it opens an upload window): only its creator, or members with Manage Events |
 | `/event delete` | the event's creator | Delete an event you made (in Discord, or in game as your linked character), after a confirm button |
 | `/event link` | `SIGNUP_ROLE` | Link a Discord account to a WoW character (needed to sign up or make events); in game, `/event link <code>` |
 | `/event sync` | Manage Server, or `SYNC_ROLES` | Paste a Copy for Discord code |
@@ -85,9 +85,9 @@ An event made with `/event create` is posted in RUIN Muster by the member's link
 An event's picture is the cover of its Discord event and shows on its post. The post names who made the event in Discord and who added the picture. If the bot lacks Create Events or Manage Events, events are still made and posted; `/health` shows `"discordEvents"` with what's missing, and the Discord events appear within 5 minutes of the permission being given.
 
 ### 1d. Upcoming events
-The events channel also has one message listing every upcoming event, soonest first, each linked to its post. It's edited as things change, and posted again at the bottom within 5 minutes of a new event post. If it's deleted by hand, it comes back the same way.
+The events channel also has one message listing every upcoming event, soonest first. Sign up opens a pop-up with the event and a choice of role. It's edited as things change, and posted again at the bottom within 5 minutes of a new event post. If it's deleted by hand, it comes back the same way.
 
-`/event upcoming` in any other text channel posts just this message there every 6 hours. Options: `hours` (1 to 168), `guild` (only that guild's events), `stop`. Each new one replaces the one before, and it's edited within 5 minutes of a change in between. Its Sign up buttons lead to the event posts in the same server; in a server without any (neither the main channel nor a mirrored one) there are no buttons. `/health` shows how many channels get it under `"upcoming"`, or what's stopping one.
+`/event upcoming` in any other text channel posts just this message there every 6 hours. Options: `hours` (1 to 168), `guild` (only that guild's events), `stop`. Each new one replaces the one before, and it's kept up to date in between. Its Sign up buttons work in any server. `/health` shows how many channels get it under `"upcoming"`, or what's stopping one.
 
 ### 1e. Mirrored channels
 `/event mirror` in a text channel copies the event posts there and keeps them up to date, with an upcoming events message of its own. Options: `guild` (only that guild's events), `role` (a role that may sign up in that server, besides the ones in `SIGNUP_ROLE`), `stop` (end it and remove the copies). Running it again changes the options. Sign-ups belong to the event, so every copy shows and feeds the same list. The bot needs View Channel, Send Messages and Embed Links in the channel; `/health` shows how many channels are mirrored under `"mirrors"`, or what's stopping one.

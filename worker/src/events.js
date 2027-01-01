@@ -53,17 +53,17 @@ export const EVENT_COMMAND = {
       { type: 3, name: "title", description: "What it is, e.g. Molten Core", required: true, max_length: 40 },
       { type: 3, name: "date", description: "e.g. 2026-12-20, 12/20, Dec 20, tomorrow, saturday", required: true, max_length: 30 },
       { type: 3, name: "time", description: "e.g. 8pm, 8:30pm, 20:00", required: true, max_length: 12 },
+      { type: 11, name: "image", description: "A picture for the event (wide images look best, 800×320)" },
       { type: 3, name: "timezone", description: "The time zone you typed the time in (remembered for next time)", choices: ZONES.map(([name, value]) => ({ name, value })) },
       { type: 3, name: "type", description: "Raid if left out", choices: KINDS.map((k) => ({ name: k, value: k })) },
       { type: 3, name: "size", description: "Open if left out", choices: SIZES.map((s) => ({ name: s === "Open" ? "Open" : `${s}-player`, value: s })) },
       { type: 3, name: "description", description: "A short note shown with the event", max_length: 120 },
-      { type: 11, name: "image", description: "A picture for the event (wide images look best, 800×320)" },
     ],
   }, {
-    type: 1, name: "image", description: "Set or remove the picture of an event you made",
+    type: 1, name: "image", description: "Add, change or remove the picture of an event you made",
     options: [
       { type: 3, name: "event", description: "Start typing its name", required: true, autocomplete: true },
-      { type: 11, name: "image", description: "The new picture (wide images look best, 800×320)" },
+      { type: 11, name: "image", description: "The new picture. Leave it out to get an upload window" },
       { type: 5, name: "remove", description: "Remove the picture instead" },
     ],
   }, {
@@ -163,6 +163,7 @@ export async function createEvent(env, i, sub, deps) {
   const att = imageOption(i, sub);
   if (att) msg += "\n" + await setImage(env, id, att, user, deps);
   if (!opt(sub, "timezone") && !tzRow) msg += `\n(Times are read as ${zoneLabel(tz)} until you pick a timezone; it's remembered after that.)`;
+  if (!att) return { content: msg, components: [{ type: 1, components: [{ type: 2, style: 2, label: "Add a picture", emoji: { name: "🖼️" }, custom_id: `ip:${id}` }] }] };
   return msg;
 }
 
@@ -185,18 +186,43 @@ async function mayChangeImage(env, i, eventId, ev) {
 }
 
 export async function imageCommand(env, i, sub, deps) {
-  const user = userOf(i);
-  const allowed = await hasRole(env, i, eventRoleNames(env), "add event images");
-  if (!allowed.ok) return "❌ " + allowed.why;
   const eventId = String(opt(sub, "event") || "");
+  if (!opt(sub, "remove")) return setPicture(env, i, eventId, imageOption(i, sub), deps);
+  const r = await pictureFor(env, i, eventId);
+  return r.error || removeImage(env, eventId, deps);
+}
+
+// The event, if this member may change its picture: { ev }, or { error } to show.
+export async function pictureFor(env, i, eventId) {
+  const allowed = await hasRole(env, i, eventRoleNames(env), "add event images");
+  if (!allowed.ok) return { error: "❌ " + allowed.why };
   const row = await env.DB.prepare("SELECT id, data, at, alive FROM events WHERE id = ?").bind(eventId).first();
-  if (!row || !row.alive || row.at <= now()) return "❌ Pick an upcoming event from the list as you type.";
+  if (!row || !row.alive || row.at <= now()) return { error: "❌ Pick an upcoming event from the list as you type." };
   const ev = JSON.parse(row.data);
-  if (!(await mayChangeImage(env, i, eventId, ev))) return `❌ Only whoever made **${plain(ev.title)}** can change its picture.`;
-  if (opt(sub, "remove")) return removeImage(env, eventId, deps);
-  const att = imageOption(i, sub);
-  if (!att) return "❌ Attach a picture, or set remove to True.";
-  return setImage(env, eventId, att, user, deps);
+  if (!(await mayChangeImage(env, i, eventId, ev))) return { error: `❌ Only whoever made **${plain(ev.title)}** can change its picture.` };
+  return { ev };
+}
+
+export async function setPicture(env, i, eventId, att, deps) {
+  const r = await pictureFor(env, i, eventId);
+  if (r.error) return r.error;
+  return att ? setImage(env, eventId, att, userOf(i), deps) : "❌ That picture didn't arrive. Try again.";
+}
+
+// Discord has no way for a bot to mark a member Interested, only to read who
+// is. So someone who signs up gets the Discord event's link, whose card has the
+// Interested button, unless they've pressed it already.
+export async function interestedLink(env, i, eventId) {
+  const s = await env.DB.prepare("SELECT * FROM sched WHERE event_id = ?").bind(eventId).first();
+  if (!s || s.guild !== String(i.guild_id)) return null;          // not in this server's Events
+  const id = String(userOf(i).id), base = env.DISCORD_API || "https://discord.com/api/v10";
+  try {
+    // the first one after the id just below theirs; they're waiting, so not for long
+    const res = await fetch(`${base}/guilds/${s.guild}/scheduled-events/${s.sched_id}/users?limit=1&after=${BigInt(id) - 1n}`, { headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` }, signal: AbortSignal.timeout(1000) });
+    if (res.status === 404) return null;
+    if (res.ok && (await res.json()).some((u) => String(u.user_id || (u.user && u.user.id)) === id)) return null;
+  } catch { /* unknown: show it */ }
+  return `https://discord.com/events/${s.guild}/${s.sched_id}`;
 }
 
 // Suggestions while typing the event name: upcoming events this member may

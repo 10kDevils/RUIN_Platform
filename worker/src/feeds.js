@@ -4,8 +4,9 @@
 // one before it deleted. In between, the timer edits it as events and
 // sign-ups change. When nothing is planned, no new one is posted.
 //
-// Its Sign up buttons lead to the event posts in the same server: the main
-// channel's, or a mirrored channel's. Without either there are no buttons.
+// Its Sign up buttons open a pop-up, as everywhere. Events listed a line each
+// link to their posts in the same server: the main channel's, or a mirrored
+// channel's, if there is one.
 
 import { Discord } from "./discord.js";
 import { eventsGuild } from "./events.js";
@@ -18,8 +19,9 @@ export const HOURS = 6, MAX_HOURS = 168;
 
 export const feedsOf = async (env) => (await env.DB.prepare("SELECT * FROM feeds ORDER BY t").all()).results;
 
+// edit: after a sign-up, only bring the messages up to date (the timer posts).
 // only: a single channel, tried even if it just failed (/event upcoming).
-export async function syncFeeds(env, { only } = {}) {
+export async function syncFeeds(env, { only, edit } = {}) {
   const feeds = (await feedsOf(env)).filter((f) => !only || f.channel_id === only);
   if (!feeds.length) return;
   const main = await eventsGuild(env), mirrors = await mirrorsOf(env), t = now();
@@ -36,6 +38,7 @@ export async function syncFeeds(env, { only } = {}) {
         ids = m ? await copiesIn(env, m.channel_id) : new Map();
       }
       const due = t >= f.next_t;
+      if (edit) { await syncTimeline(env, new Discord(env, f.channel_id), { feed: { ...f, due: false, from, ids } }); continue; }
       await syncTimeline(env, new Discord(env, f.channel_id), { post: true, feed: { ...f, due, from, ids } });
       const step = f.hours * 3600;
       const next = due ? f.next_t + (Math.floor((t - f.next_t) / step) + 1) * step : f.next_t;

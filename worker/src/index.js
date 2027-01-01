@@ -22,7 +22,7 @@ import { syncMirrors, sweepMirrors, mirrorsOf } from "./mirrors.js";
 import { classIcons, uploadClassIcons } from "./classicons.js";
 import { applyLinkClaims, withDiscord, discordRowsFor, inbox } from "./signups.js";
 
-const VERSION = "0.1.33";
+const VERSION = "0.1.34";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 
@@ -241,6 +241,7 @@ async function syncDiscord(realEnv, ids) {
   }
   try { await syncTimeline(env, discord); } catch (e) { console.error(e); }      // the timer catches up
   try { await syncMirrors(env, shown); } catch (e) { console.error(e); }
+  try { await syncFeeds(env, { edit: true }); } catch (e) { console.error(e); }
   return errors;
 }
 
@@ -412,7 +413,7 @@ export default {
       }
       if (path === "/ingest" && req.method === "POST") return await ingest(req, env, ctx);
       if (path === "/discord-signups" && req.method === "GET") return await scribeInbox(req, env);
-      if (path === "/interactions" && req.method === "POST") return await interactions(req, env, ctx, { applySnapshot, syncDiscord, remerge, mirrorNow: (channel) => mirrorNow(env, channel), feedNow: (channel) => feedNow(env, channel), keepAfter: KEEP_AFTER });
+      if (path === "/interactions" && req.method === "POST") return await interactions(req, env, ctx, { applySnapshot, shownEvent, syncDiscord, remerge, mirrorNow: (channel) => mirrorNow(env, channel), feedNow: (channel) => feedNow(env, channel), keepAfter: KEEP_AFTER });
       if (path.startsWith("/admin/")) return await admin(req, env, path);
       return json({ error: "not found" }, 404);
     } catch (e) {

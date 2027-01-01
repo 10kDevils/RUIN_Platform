@@ -135,5 +135,5 @@ test("a timeline card: time, how full it is, what each role needs, and a button 
   const sign = Object.fromEntries(Array.from({ length: 12 }, (_, i) => ["g" + i, { n: "P" + i, role: i < 2 ? "T" : "M" }]));
   const [card] = timelineMessage([{ id: "a", title: "Molten Core", kind: "Raid", size: 40, need: [5, 10, 25], needDps: [12, 13], at: 1797000000, signups: sign, message_id: "77" }], "1", "2").components.flatMap(all).filter((p) => p.type === 9);
   assert.match(card.components[0].content, /^### 🐉 Molten Core\n<t:1797000000:F> · \*\*<t:1797000000:R>\*\*\n▰▰▰▱▱▱▱▱▱▱ \*\*12\/40\*\* signed up\n🛡️ 2\/5 {2}❤️‍🩹 0\/10 {2}⚔️ 10\/12 {2}🏹 0\/13\n-# Raid$/u);
-  assert.equal(card.accessory.url, "https://discord.com/channels/1/2/77");
+  assert.equal(card.accessory.custom_id, "op:a");
 });

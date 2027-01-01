@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.34
+
+- **Sign up without leaving the list.** Sign up on an upcoming events message opens a pop-up with the event's details, who's signed up, and a choice of Tank, Healer, Melee, Ranged or Withdraw. Discord allows no buttons in a pop-up, so it's a choice and Submit. It works in every channel with the message, also in servers without event posts.
+- **Pictures are easier to add.** `/event image` with just the event opens an upload window, and the reply to `/event create` has an Add a picture button. In `/event create`, the picture is now the first of the optional fields.
+- **Interested.** Discord gives bots no way to mark a member Interested in a Discord event. After signing up, the reply has the event's link, where one click does it. Members who already are don't get it.
+- The message posted by `/event upcoming` is updated right after a sign-up, not by the timer.
+
 ## 0.1.33
 
 - **Upcoming events on a schedule.** `/event upcoming`, used in a channel by someone with Manage Server, posts just the upcoming events message there every 6 hours (`hours` changes that, 1 to 168), for every guild or one (`guild`). Each new one replaces the one before, and it's kept up to date in between. When nothing is planned, no new one is posted. `stop` ends it. Up to 10 channels.
