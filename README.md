@@ -82,7 +82,10 @@ An event made with `/event create` is posted in RUIN Muster by the member's link
 
 An event's picture is the cover of its Discord event and shows on its post. The post names who made the event in Discord and who added the picture. If the bot lacks Create Events or Manage Events, events are still made and posted; `/health` shows `"discordEvents"` with what's missing, and the Discord events appear within 5 minutes of the permission being given.
 
-### 1d. Roster threads
+### 1d. Upcoming events
+The events channel also has one message listing every upcoming event, soonest first, each linked to its post. It's edited as things change, and posted again at the bottom within 5 minutes of a new event post. If it's deleted by hand, it comes back the same way.
+
+### 1e. Roster threads
 In the roster channel (`ROSTER_CHANNEL_ID`, an ordinary text channel) each guild has a one-line post, with how many members it has and how many are online, and a thread on it that holds the roster in one message. Discord allows about 60 members in a message, so a bigger guild's lists who's online by class and has the whole roster attached as a text file, which needs Attach Files. If a thread or post is deleted by hand, the bot makes it again. Discord hides a thread after 7 quiet days; the bot opens it again at the next roster change. If a guild hasn't been heard from in 14 days, its post is removed and its thread emptied and closed (deleting threads would take Manage Threads, which the bot doesn't ask for). If the bot can't make threads, `/health` says which permissions are missing under `"rosters"`.
 
 ### 2. The Worker

@@ -354,7 +354,7 @@ export async function extrasFor(env, eventId) {
 // ---------------------------------------------------------------------------
 // Matching Discord events (the server's Events list)
 // ---------------------------------------------------------------------------
-async function eventsGuild(env) {
+export async function eventsGuild(env) {
   const row = await env.DB.prepare("SELECT v FROM settings WHERE k = 'events_guild'").first();
   if (row && row.v) return row.v;
   if (!env.EVENTS_CHANNEL_ID) return null;

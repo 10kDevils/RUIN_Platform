@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.26
+
+- **Upcoming events in one message.** The events channel has one message listing every upcoming event, soonest first: name (a link to its post), time, type and how many signed up. It updates as events and sign-ups change, and moves below the newest event post so it's what the channel opens on.
+
 ## 0.1.25
 
 - **Events are back to one full post each in the channel**, with the sign-up buttons, and no threads. Posts that had a thread are posted again within 5 minutes, and the old threads are emptied and closed. Rosters keep their threads.

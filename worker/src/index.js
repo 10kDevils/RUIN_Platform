@@ -16,9 +16,10 @@ import { applyRosters, syncRosters, fullNames } from "./rosters.js";
 import { expireReplies } from "./replies.js";
 import { syncScheduled, extrasFor, pendingForGame, markSeen, pendingIds, retireScheduled, deletedIds, pendingDeletes, pruneDeletes } from "./events.js";
 import { POST_LIFE, retirePosts, dropStoppedSeries, waitsForPrevious, sweepReminders } from "./weekly.js";
+import { syncTimeline } from "./timeline.js";
 import { applyLinkClaims, withDiscord, discordRowsFor, inbox } from "./signups.js";
 
-const VERSION = "0.1.25";
+const VERSION = "0.1.26";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 
@@ -232,6 +233,7 @@ async function syncDiscord(env, ids) {
       try { await syncOne(env, discord, row); } catch (e) { errors.push(String(e)); console.error(e); }
     }
   }
+  try { await syncTimeline(env, discord); } catch (e) { console.error(e); }      // the timer catches up
   return errors;
 }
 
@@ -296,6 +298,7 @@ async function scheduled(realEnv) {
     if (env.discordCalls.n >= CALLS_PER_RUN - 5) break;    // the rest on the next run
     try { await syncOne(env, discord, row); } catch (e) { console.error(e); }
   }
+  try { await syncTimeline(env, discord, { post: true }); } catch (e) { console.error(e); }
   // roster threads: bring them up to date, drop guilds gone quiet
   try { await syncRosters(env, Math.max(0, Math.min(30, CALLS_PER_RUN - env.discordCalls.n))); } catch (e) { console.error(e); }
   // forget old events entirely after 30 days (their Discord messages stay)

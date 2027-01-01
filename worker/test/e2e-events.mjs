@@ -212,5 +212,34 @@ console.log("Posts that had a thread (0.1.21 to 0.1.24)");
   check(inside.length === 1 && inside[0].content === "someone's chat" && (await (await fetch(fake + "/_threads")).json())[0].archived, "the thread is closed and keeps only what people wrote");
 }
 
+console.log("The timeline of upcoming events");
+{
+  const sql = (q, ...args) => fetch(worker + "/__sql", { method: "POST", body: JSON.stringify({ sql: q, args }) }).then((r) => r.json());
+  const add = (id, title, at) => sql("INSERT INTO events (id, at, data, alive, updated) VALUES (?, ?, ?, 1, 1)", id, at, JSON.stringify({ id, title, kind: "Raid", size: 40, at, by: "Alice", gu: "RUINOUS", t: 1, signups: {} }));
+  const lists = async () => (await messages()).filter((m) => m.embeds?.[0]?.title === "📅 Upcoming events");
+  const tick = () => fetch(worker + "/__scheduled");
+  await add("tl2", "Later Raid", nowS() + 9000); await add("tl1", "Sooner [Raid]", nowS() + 7200); await add("tl0", "Started Raid", nowS() - 60);
+  await tick();
+  let [l, more] = await lists();
+  const d = l.embeds[0].description, all = await messages();
+  const post = all.find((m) => m.embeds?.[0]?.title === "Later Raid");
+  check(!more && l.channel === "111" && d.indexOf("Sooner") < d.indexOf("Later Raid") && !/Started Raid/.test(d), "one message, soonest first, without what has started");
+  check(d.includes(`[Later Raid](https://discord.com/channels/${G}/111/${post.id})`) && d.includes("0/40 signed up"), "with a link to each post and how many signed up");
+  check(all.filter((m) => m.channel === "111").every((m) => Number(m.id) <= Number(l.id)), "below every event post");
+  await tick();
+  check((await lists())[0].id === l.id, "it stays put when nothing is new");
+  await sql("INSERT INTO links (discord_id, name, guid, class, guild, t) VALUES ('901', 'Cora Elm', 'Player-1-00000009', 'PRIEST', 'RUINOUS', 1)");
+  await send({ type: 3, guild_id: G, token: tok(), member: member("901", ["r-test"]), data: { custom_id: "su:tl2:H" } });
+  await wait(500);
+  check((await lists())[0].id === l.id && /1\/40 signed up/.test((await lists())[0].embeds[0].description), "a sign-up updates it at once");
+  await add("tl3", "New Raid", nowS() + 8000);
+  await tick();
+  const after = await lists();
+  check(after.length === 1 && after[0].id !== l.id && /New Raid/.test(after[0].embeds[0].description), "a new event moves it to the bottom, still one message");
+  await fetch(fake + "/_delete_message/" + after[0].id);
+  await tick(); await tick();
+  check((await lists()).length === 1, "deleted by hand, it comes back");
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

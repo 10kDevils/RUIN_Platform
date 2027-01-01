@@ -97,3 +97,13 @@ test("cleanEvent keeps Melee and Ranged sign-ups and the split", () => {
   assert.deepEqual(Object.keys(c.signups).sort(), ["a", "b"]);
   assert.deepEqual(c.needDps, [1, 2]);
 });
+
+import { timelineMessage } from "../src/timeline.js";
+test("the timeline stays within Discord's limit and counts what's left out", () => {
+  const events = Array.from({ length: 60 }, (_, i) => ({ id: "e" + i, title: "A Fairly Long Event Name " + i, kind: "Dungeon", size: 5, at: 1797000000 + i, signups: {}, message_id: "1588636222660542516" }));
+  const d = timelineMessage(events, "680969721348227075", "1579895325185937409").embeds[0].description;
+  assert.ok(d.length <= 4096);
+  const shown = d.match(/signed up/g).length;
+  assert.ok(shown > 10 && d.endsWith(`…and ${60 - shown} more`));
+  assert.match(timelineMessage([], "1", "2").embeds[0].description, /Nothing planned/);
+});
