@@ -111,6 +111,46 @@ await sql("UPDATE mirrors SET error_t = 0");
 await tick();
 check((await health()).mirrors === 2 && /Bring cloaks/.test(JSON.stringify((await inChannel("444")).posts)), "it catches up when it works again");
 
+console.log("Just the upcoming events, every few hours");
+{
+  const up2 = (o, w) => event("upcoming", o, { channel: "600", ...w });
+  check(/Manage Server/.test(await up2({}, { permissions: "0" })) && /already keeps/.test(await up2({}, { channel: "111" })) && /already keeps/.test(await up2({}, { channel: "333" })), "not without Manage Server, nor where the event posts already are");
+  check(/every 6 hours/.test(await up2({})), "every 6 hours unless told otherwise");
+  let x = await inChannel("600");
+  const first = x.lists[0]?.id, main = (await inChannel("111")).posts;
+  check(x.all.length === 1 && main.every((m) => JSON.stringify(x.lists[0]).includes(`/channels/${HOME}/111/${m.id}`)), "posted at once, alone, its buttons leading to the main posts");
+  await tick(); await tick();
+  check((await inChannel("600")).all.map((m) => m.id).join() === first, "not again before its time");
+  await press("bwl", "H", "900", ["r-test"]); await tick();
+  x = await inChannel("600");
+  check(x.lists[0].id === first && /\*\*1\/40\*\*/.test(JSON.stringify(x.lists)), "but kept up to date");
+  await press("bwl", "X", "900", ["r-test"]);
+  await sql("UPDATE feeds SET next_t = ? WHERE channel_id = '600'", nowS() - 7 * 3600);
+  await tick();
+  x = await inChannel("600");
+  check(x.all.length === 1 && x.all[0].id !== first, "when it's time, a new one replaces it");
+  await tick();
+  check((await inChannel("600")).all[0].id === x.all[0].id, "once, even if the timer missed a turn");
+  await fetch(fake + "/_delete_message/" + x.all[0].id);
+  await up({ ...mc, desc: "y", t: t + 85 }, { ...bwl, title: "BWL", desc: "Bring cloaks", t: t + 85 }, { ...bwl, id: "zg", title: "Zul'Gurub", at: at + 7200 });
+  await tick(); await tick();
+  check((await inChannel("600")).all.length === 0, "deleted by hand, it stays away until its next time");
+  check(/Briar Fang.*every 2 hours/.test(await up2({ hours: 2, guild: "Briar Fang" })) && !/Molten/.test(JSON.stringify((await inChannel("600")).lists)), "run again: other hours, one guild");
+  check(/every hour/.test(await up2({ hours: 1 }, { guild: AWAY, channel: "601" })) && JSON.stringify((await inChannel("601")).lists).includes(`/channels/${AWAY}/444/`), "in another server, its buttons lead to the mirror there");
+  check((await health()).upcoming === 2, "/health counts them");
+  check(/Stopped/.test(await up2({ stop: true }, { guild: AWAY, channel: "601" })) && !(await inChannel("601")).all.length, "stop removes it");
+  await event("mirror", {}, { channel: "600" });
+  x = await inChannel("600");
+  check(x.lists.length === 1 && x.posts.length === 3 && (await health()).upcoming === 0, "mirroring to the channel takes over, with one list");
+  await event("mirror", { stop: true }, { channel: "600" });
+  await sql("UPDATE events SET alive = 0 WHERE 1"); await up2({ hours: 3 }, { channel: "602" });
+  const quiet = (await inChannel("602")).all[0];
+  await sql("UPDATE feeds SET next_t = 1"); await tick();
+  check(/Nothing planned/.test(JSON.stringify(quiet)) && (await inChannel("602")).all.map((m) => m.id).join() === quiet.id, "with nothing planned, no new one is posted");
+  await up2({ stop: true }, { channel: "602" });
+  await sql("UPDATE events SET alive = 1 WHERE 1"); await tick();
+}
+
 console.log("Ending");
 await up({ ...mc, desc: "x", t: t + 80 }, { ...bwl, desc: "Bring cloaks", t: t + 80 });
 check(!(await inChannel("333")).titles.includes("Zul'Gurub") && !(await inChannel("444")).titles.includes("Zul'Gurub"), "deleting an event in game removes its copies");

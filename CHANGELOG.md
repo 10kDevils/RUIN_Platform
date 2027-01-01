@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.33
+
+- **Upcoming events on a schedule.** `/event upcoming`, used in a channel by someone with Manage Server, posts just the upcoming events message there every 6 hours (`hours` changes that, 1 to 168), for every guild or one (`guild`). Each new one replaces the one before, and it's kept up to date in between. When nothing is planned, no new one is posted. `stop` ends it. Up to 10 channels.
+
 ## 0.1.32
 
 - Class icons have a border in their class's color.

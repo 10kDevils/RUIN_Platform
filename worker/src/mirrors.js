@@ -20,7 +20,7 @@ import { syncTimeline } from "./timeline.js";
 const now = () => Math.floor(Date.now() / 1000);
 const MAX_MIRRORS = 10;              // each is one more message to update per event
 const CLAIM = 120;                   // seconds before an unfinished claim is taken over
-const RETRY = 4 * 60;                // a channel that refused is tried again on the next run of the timer
+export const RETRY = 4 * 60;                // a channel that refused is tried again on the next run of the timer
 const MANAGE_GUILD = 1n << 5n, ADMINISTRATOR = 1n << 3n;
 const NEEDS = [[10n, "View Channel"], [11n, "Send Messages"], [14n, "Embed Links"]];
 
@@ -32,7 +32,7 @@ async function sha256(text) {
 export const mirrorsOf = async (env) => (await env.DB.prepare("SELECT * FROM mirrors ORDER BY t").all()).results;
 export const wants = (mirror, ev) => !mirror.only_guild || String(ev.gu || "").toLowerCase() === mirror.only_guild.toLowerCase();
 
-const room = (env) => !env.discordCalls || env.discordCalls.n < env.discordCalls.max;
+export const room = (env) => !env.discordCalls || env.discordCalls.n < env.discordCalls.max;
 
 // Bring the copies of these events up to date.
 // shown: [{ row, ev, messageId }] as just synced in the main channel.
@@ -63,9 +63,9 @@ export async function syncMirrors(env, shown, { only, post = false } = {}) {
   }
 }
 
-function why(e) {
+export function why(e) {
   const s = String(e.message || e);
-  if (/\b403\b/.test(s)) return "RUIN Herald needs View Channel, Send Messages and Embed Links in the mirrored channel.";
+  if (/\b403\b/.test(s)) return "RUIN Herald needs View Channel, Send Messages and Embed Links in that channel.";
   return s.slice(0, 200);
 }
 
@@ -100,12 +100,12 @@ async function uncopy(env, p) {
   await env.DB.prepare("DELETE FROM mposts WHERE channel_id = ? AND event_id = ?").bind(p.channel_id, p.event_id).run();
 }
 
-// What's left of mirrors that were stopped, and copies of events that are gone.
+// What's left of mirrors and feeds that were stopped, and copies of events that are gone.
 export async function sweepMirrors(env) {
   const left = (await env.DB.prepare(
     "SELECT p.* FROM mposts p LEFT JOIN mirrors m ON m.channel_id = p.channel_id LEFT JOIN events e ON e.id = p.event_id WHERE m.channel_id IS NULL OR e.id IS NULL OR e.alive = 0 OR e.at <= ?",
   ).bind(now() - POST_LIFE).all()).results;
-  const lists = (await env.DB.prepare("SELECT k, v FROM settings WHERE k LIKE 'timeline:%' AND substr(k, 10) NOT IN (SELECT channel_id FROM mirrors)").all()).results;
+  const lists = (await env.DB.prepare("SELECT k, v FROM settings WHERE k LIKE 'timeline:%' AND substr(k, 10) NOT IN (SELECT channel_id FROM mirrors UNION SELECT channel_id FROM feeds)").all()).results;
   const forget = (e) => /\b403\b/.test(String(e));       // the bot was shut out of that channel: nothing more it can do
   for (const p of left) {
     if (!room(env)) return;
@@ -134,11 +134,30 @@ export async function knownGuilds(env) {
   return [...by.values()].sort((a, b) => a.localeCompare(b));
 }
 
+// Shared with /event upcoming (feeds.js).
+export function mayManage(i) {
+  try { return Boolean(BigInt((i.member && i.member.permissions) || "0") & (MANAGE_GUILD | ADMINISTRATOR)); } catch { return false; }
+}
+// why this channel can't be used, or null
+export function badChannel(env, i, command) {
+  if (String(i.channel_id) === env.ROSTER_CHANNEL_ID) return `❌ This is the roster channel. Run \`${command}\` in another channel.`;
+  if (i.channel && ![undefined, 0, 5].includes(i.channel.type)) return "❌ This only works in an ordinary text channel.";
+  if (i.app_permissions === undefined) return null;
+  const mine = BigInt(i.app_permissions);
+  const missing = mine & ADMINISTRATOR ? [] : NEEDS.filter(([bit]) => !(mine & (1n << bit))).map(([, name]) => name);
+  return missing.length ? `❌ RUIN Herald needs ${missing.join(", ")} in this channel first. Then run this again.` : null;
+}
+// the guild typed, as RUIN spells it ("" for none)
+export async function pickGuild(env, typed) {
+  const want = String(typed || "").trim();
+  if (!want) return { guild: "" };
+  const hit = (await knownGuilds(env)).find((g) => g.toLowerCase() === want.toLowerCase());
+  return hit ? { guild: hit } : { error: `❌ No guild called "${want.replace(/[*_~`|<>@]/g, "").slice(0, 48)}" in RUIN's rosters or events. Pick one from the list as you type.` };
+}
+
 // deps.mirrorNow(channelId): fill (or empty) the channel straight away.
 export async function mirrorCommand(env, i, sub, deps) {
-  let perms = 0n;
-  try { perms = BigInt((i.member && i.member.permissions) || "0"); } catch { /* not a number */ }
-  if (!(perms & (MANAGE_GUILD | ADMINISTRATOR))) return "❌ Only members with Manage Server can mirror events to a channel.";
+  if (!mayManage(i)) return "❌ Only members with Manage Server can mirror events to a channel.";
   const opt = (name) => (sub.options || []).find((o) => o.name === name)?.value;
   const channel = String(i.channel_id || (i.channel && i.channel.id) || "");
   const cur = await env.DB.prepare("SELECT * FROM mirrors WHERE channel_id = ?").bind(channel).first();
@@ -150,26 +169,18 @@ export async function mirrorCommand(env, i, sub, deps) {
     return "✅ Stopped. The copies in this channel are being removed; the events themselves aren't touched.";
   }
   if (!channel || channel === env.EVENTS_CHANNEL_ID) return "ℹ️ This is the main events channel, so the events are already here. Run `/event mirror` in the channel that should get the copies.";
-  if (channel === env.ROSTER_CHANNEL_ID) return "❌ This is the roster channel. Run `/event mirror` in another channel.";
-  if (i.channel && ![undefined, 0, 5].includes(i.channel.type)) return "❌ Events can only be mirrored to an ordinary text channel.";
-  if (i.app_permissions !== undefined) {
-    const mine = BigInt(i.app_permissions);
-    const missing = mine & ADMINISTRATOR ? [] : NEEDS.filter(([bit]) => !(mine & (1n << bit))).map(([, name]) => name);
-    if (missing.length) return `❌ RUIN Herald needs ${missing.join(", ")} in this channel first. Then run this again.`;
-  }
-  let guild = String(opt("guild") || "").trim();
-  if (guild) {
-    const known = await knownGuilds(env);
-    const hit = known.find((g) => g.toLowerCase() === guild.toLowerCase());
-    if (!hit) return `❌ No guild called "${guild.replace(/[*_~`|<>@]/g, "").slice(0, 48)}" in RUIN's rosters or events. Pick one from the list as you type.`;
-    guild = hit;
-  }
+  const bad = badChannel(env, i, "/event mirror");
+  if (bad) return bad;
+  const g = await pickGuild(env, opt("guild"));
+  if (g.error) return g.error;
+  const guild = g.guild;
   if (!cur && (await mirrorsOf(env)).length >= MAX_MIRRORS) return `❌ Events are already mirrored to ${MAX_MIRRORS} channels, the most RUIN Herald can keep up to date.`;
   const role = opt("role") ? String(opt("role")) : "";
   await env.DB.prepare(
     "INSERT INTO mirrors (channel_id, guild_id, only_guild, role_id, by_id, t, error, error_t) VALUES (?, ?, ?, ?, ?, ?, NULL, 0) " +
     "ON CONFLICT(channel_id) DO UPDATE SET only_guild = excluded.only_guild, role_id = excluded.role_id, error = NULL, error_t = 0",
   ).bind(channel, String(i.guild_id), guild, role, String(i.member?.user?.id || ""), now()).run();
+  await env.DB.prepare("DELETE FROM feeds WHERE channel_id = ?").bind(channel).run();      // a mirror has its own upcoming events
   await deps.mirrorNow(channel);
   const m = await env.DB.prepare("SELECT error FROM mirrors WHERE channel_id = ?").bind(channel).first();
   if (m && m.error) return `⚠️ Set up, but Discord refused: ${m.error} I'll keep trying every 5 minutes.`;

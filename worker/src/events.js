@@ -83,6 +83,13 @@ export const EVENT_COMMAND = {
       { type: 5, name: "stop", description: "Stop copying events to this channel and remove the copies" },
     ],
   }, {
+    type: 1, name: "upcoming", description: "Post just the upcoming events in this channel every few hours (Manage Server)",
+    options: [
+      { type: 4, name: "hours", description: "How often, in hours (6 if left out)", min_value: 1, max_value: 168 },
+      { type: 3, name: "guild", description: "Only this guild's events (every event if left out)", autocomplete: true, max_length: 48 },
+      { type: 5, name: "stop", description: "Stop posting them in this channel and remove the message" },
+    ],
+  }, {
     type: 1, name: "help", description: "The list of RUIN Herald's commands",
   }],
 };
