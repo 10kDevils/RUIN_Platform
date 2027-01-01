@@ -21,7 +21,7 @@ database_id = "c44b5741-91c9-4519-8555-3dfd4b22d71d"
 [vars]
 # shown by /health, so it's plain which bot you're looking at
 HERALD = "test"
-# RUIN Herald on the Discord Developer Portal (General Information); neither is secret.
+# RUIN Herald (Test) on the Discord Developer Portal (General Information); neither is secret.
 DISCORD_APP_ID = "1579888119602225174"
 DISCORD_PUBLIC_KEY = "6e67b5d41fa6e6eb184f9093d49811b4fee50db1f5acab642d302e160e3ae71d"
 # The Discord channel for guild rosters (RUIN TEST SERVER for now). Not secret.
@@ -59,10 +59,12 @@ SIGNUP_ROLE = "Citizen"
 EVENT_ROLES = "Citizen, VIP, Patreon, Epic, Relic, Legendary"
 SYNC_ROLES = "Director, Commander, Officer, Lieutenant, Sergeant, Corporal, Technical, WRNT"
 DEFAULT_TIMEZONE = "America/Los_Angeles"
-# Until the live bot is in the main Discord, these are unset and it posts
-# nothing. Set them here or in the dashboard (they aren't secret):
-#   DISCORD_APP_ID, DISCORD_PUBLIC_KEY   the live application, General Information
-#   ROSTER_CHANNEL_ID                    the main Discord's roster channel
+# RUIN Herald, the live application (the test one is "RUIN Herald (Test)")
+DISCORD_APP_ID = "1588595550562029671"
+DISCORD_PUBLIC_KEY = "ee7b09a851a34ff096167663264b58b864e1c98d570502e4e68fab34eefd146b"
+# Until the live bot is in the main Discord it posts nothing. Then set here or
+# in the dashboard (not secret):
+#   ROSTER_CHANNEL_ID   the main Discord's roster channel
 
 # For each Worker, set in the dashboard (Worker > Settings > Variables and Secrets):
 #   EVENTS_CHANNEL_ID   the Discord channel event posts go to (right-click the channel > Copy Channel ID)

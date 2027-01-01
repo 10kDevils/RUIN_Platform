@@ -10,7 +10,7 @@ const testBot = readConfig({ config }, { hideWarnings: true });
 const live = readConfig({ config, env: "live" }, { hideWarnings: true });
 
 // not known until the live bot is in the main Discord, or set in the dashboard
-const LATER = ["DISCORD_APP_ID", "DISCORD_PUBLIC_KEY", "ROSTER_CHANNEL_ID"];
+const LATER = ["ROSTER_CHANNEL_ID"];
 
 test("the live bot is a Worker of its own, with its own timer", () => {
   assert.equal(testBot.name, "ruin-platform");
@@ -29,6 +29,6 @@ test("the live bot has its own database", () => {
 
 test("the live bot has every setting, none of them the test server's", () => {
   for (const k of Object.keys(testBot.vars)) if (!LATER.includes(k)) assert.ok(live.vars[k], `${k} is missing from [env.live.vars]`);
-  for (const k of [...LATER, "HERALD"]) assert.notEqual(live.vars[k], testBot.vars[k], `${k} is the test bot's`);
+  for (const k of [...LATER, "HERALD", "DISCORD_APP_ID", "DISCORD_PUBLIC_KEY"]) assert.notEqual(live.vars[k], testBot.vars[k], `${k} is the test bot's`);
   assert.ok(!JSON.stringify(live.vars).includes("Test Server"), "a test server role is on the live bot");
 });
