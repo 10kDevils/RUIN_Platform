@@ -84,34 +84,35 @@ d = await see();
 check(d.open("Briar Fang").length === 1 && d.open("Briar Fang")[0].id !== before.id && d.open("Briar Fang")[0].pages.length === 1, "so is a guild whose channel post was deleted; the old thread is emptied and closed");
 check(d.threads.find((x) => x.id === before.id)?.pages.length === 0, "nothing is left in the old one");
 
+console.log("From one message with a file (0.1.22 to 0.1.26)");
+{
+  const th = d.open("Ashen Order")[0], page = th.pages[0].id;
+  const r = new FormData();
+  r.append("payload_json", JSON.stringify({ content: "Who's online", attachments: [{ id: 0, filename: "r.txt" }] }));
+  r.append("files[0]", new Blob(["x"]), "r.txt");
+  await fetch(fake + `/channels/${th.id}/messages/${page}`, { method: "PATCH", body: r });
+  await sql("UPDATE settings SET v = json_set(v, '$.guilds.\"Ashen Order\".pages[0].file', json('true'), '$.guilds.\"Ashen Order\".pages[0].hash', 'x') WHERE k = 'roster_threads'");
+  await tick();
+  d = await see();
+  const p = d.open("Ashen Order")[0].pages;
+  check(p.length === 1 && p[0].id === page && !p[0].file && p[0].content === "" && /Member5/.test(p[0].embeds[0].description), "it goes back to the list, and the file goes");
+}
+
 console.log("A guild of 1,000, and many guilds");
-// left over from when a roster was spread over several messages
-await sql("UPDATE settings SET v = json_set(v, '$.guilds.\"Briar Fang\".pages[1]', json(?)) WHERE k = 'roster_threads'", JSON.stringify({ id: (await (await fetch(fake + `/channels/${d.open("Briar Fang")[0].id}/messages`, { method: "POST", body: JSON.stringify({ content: "page 2" }) })).json()).id, hash: "x" }));
-const many = Array.from({ length: 12 }, (_, i) => roster("Guild " + i, 200));
-await fetch(fake + "/_forbid_files");
-await up(roster("RUINOUS", 1000, 160), roster("Briar Fang", 4));
-await tick();
-d = await see();
-check(/Member3/.test(d.open("Briar Fang")[0].pages[0].embeds[0].description), "a small guild's roster doesn't need Attach Files");
-check(d.open("Briar Fang")[0].pages.length === 1, "extra messages from before are removed");
-check(d.open("RUINOUS")[0].pages.length === 1 && !d.open("RUINOUS")[0].pages[0].file && /Attach Files/.test((await health()).rosters), "without Attach Files the message still goes up, and /health says so");
-await fetch(fake + "/_forbid_files");
-await tick();
-d = await see();
-check(d.open("RUINOUS")[0].pages[0].file && (await health()).rosters === true, "once it's allowed the file is added");
-await up(roster("RUINOUS", 1000, 160), ...many, roster("Ashen Order", 6), roster("Briar Fang", 3));
+const big = roster("RUINOUS", 1000, 20);
+const many = Array.from({ length: 8 }, (_, i) => roster("Guild " + i, 200));
+await up(big, ...many, roster("Ashen Order", 6), roster("Briar Fang", 3));
 let runs = 0, full = false;
-const members = (p) => ((p.file ? p.file.text : p.embeds[0].description).match(/Member\d+/g) || []).length;
 while (!full && runs < 12) {
   await tick(); runs++;
   d = await see();
-  const size = { RUINOUS: 1000, "Ashen Order": 6, "Briar Fang": 3, ...Object.fromEntries(many.map((g) => [g.guild, 200])) };
-  full = Object.entries(size).every(([g, n]) => { const x = d.open(g)[0]; return x && x.pages.length === 1 && members(x.pages[0]) === n; });
+  const all = ["RUINOUS", "Ashen Order", "Briar Fang", ...many.map((g) => g.guild)];
+  full = all.every((g) => { const x = d.open(g)[0]; return x && (x.pages.map((p) => p.embeds[0].description).join("\n").match(/Member\d+/g) || []).length === (g === "RUINOUS" ? 1000 : /^Guild/.test(g) ? 200 : g === "Ashen Order" ? 6 : 3); });
 }
-check(full && runs > 1, `every roster is whole, in one message each, after ${runs} runs`);
-check(/^\*\*Warrior \(160\)\*\* /.test(d.open("RUINOUS")[0].pages[0].embeds[0].description) && d.open("RUINOUS")[0].pages[0].file.name === "RUINOUS-roster.txt", "a big guild's message lists who's online, with everyone in the file");
-check(!d.open("Ashen Order")[0].pages[0].file, "a small one needs no file");
-check(d.threads.filter((x) => !x.archived).length === 15 && d.posts.length === 15, "nothing was made twice");
+check(full && runs > 1, `every roster is whole after ${runs} runs`);
+const r1 = d.open("RUINOUS")[0].pages;
+check(r1.every((p, i) => p.embeds[0].title === `RUINOUS (${i + 1}/${r1.length})`), `RUINOUS's ${r1.length} messages are in order`);
+check(d.threads.filter((x) => !x.archived).length === 11 && d.posts.length === 11, "nothing was made twice");
 // keeps up when everything changes at once: no guild is left behind
 await up(roster("RUINOUS", 1000, 21), ...many.map((g) => roster(g.guild, 200, 2)), roster("Ashen Order", 6, 2), roster("Briar Fang", 3, 2));
 for (let i = 0; i < 4; i++) await tick();
@@ -122,11 +123,11 @@ console.log("Shrinking and leaving");
 await up(roster("RUINOUS", 50, 1));
 for (let i = 0; i < 3; i++) await tick();
 d = await see();
-check(d.open("RUINOUS")[0].pages.length === 1 && !d.open("RUINOUS")[0].pages[0].file && members(d.open("RUINOUS")[0].pages[0]) === 50, "a guild that shrinks is listed whole again, without the file");
+check(d.open("RUINOUS")[0].pages.length === 1, "messages a smaller roster doesn't need are removed");
 await sql("UPDATE rosters SET t = ? WHERE guild = 'Guild 3'", nowS() - 15 * 86400);
 await tick();
 d = await see();
-check(d.open("Guild 3").length === 0 && d.posts.length === 14, "a guild gone quiet for 14 days loses its post; its thread is emptied and closed");
+check(d.open("Guild 3").length === 0 && d.posts.length === 10, "a guild gone quiet for 14 days loses its post; its thread is emptied and closed");
 
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -3,38 +3,82 @@
 // change, and drops an event when it starts. When a new event is posted below
 // it, the timer posts it again at the bottom, where the channel opens.
 //
-// Setting 'timeline': { channel, id, hash, old } (old: an earlier copy that
+// Setting 'timeline': { channel, id, hash, look, old } (old: an earlier copy that
 // still has to be deleted).
 
-import { plain } from "./discord.js";
+import { plain, ROLE_ICON } from "./discord.js";
 import { eventsGuild } from "./events.js";
 import { withDiscord } from "./signups.js";
 
 const now = () => Math.floor(Date.now() / 1000);
-const LIMIT = 3900;                // Discord allows 4096 characters in an embed's description
+const LOOK = 2;                    // goes up when the message has to be posted afresh to look right
+
+const KIND = { Raid: "🐉", Dungeon: "🗝️", PvP: "⚔️", Leveling: "📈", Social: "🍻" };
+// Discord allows 40 components and 4000 characters of text in a message. An
+// event takes up to 4 components (line, section, text, button), so the first
+// few get the full treatment and the ones after that a line each.
+const CARDS = 8;
+const LIMIT = 3800;
+
+const text = (content) => ({ type: 10, content });
+const line = { type: 14, divider: true, spacing: 1 };
+
+const bar = (n, size) => {
+  const full = Math.min(10, n ? Math.max(1, Math.round((n / size) * 10)) : 0);
+  return "▰".repeat(full) + "▱".repeat(10 - full);
+};
+
+// How full each role is, for the roles the event asks for.
+function roles(ev) {
+  const have = { T: 0, H: 0, M: 0, R: 0, D: 0 };
+  for (const s of Object.values(ev.signups || {})) if (s.role in have) have[s.role]++;
+  const [t, h, dps] = ev.need || [0, 0, 0];
+  const split = Array.isArray(ev.needDps) ? ev.needDps : null;
+  return [
+    t && `${ROLE_ICON.T} ${have.T}/${t}`,
+    h && `${ROLE_ICON.H} ${have.H}/${h}`,
+    ...(split ? [split[0] && `${ROLE_ICON.M} ${have.M}/${split[0]}`, split[1] && `${ROLE_ICON.R} ${have.R}/${split[1]}`]
+      : [dps && `${ROLE_ICON.D} ${have.M + have.R + have.D}/${dps}`]),
+  ].filter(Boolean).join("  ");
+}
 
 // events: [{ id, title, kind, size, at, signups, message_id }], soonest first
 export function timelineMessage(events, guild, channel) {
-  const entries = events.map((ev) => {
-    const title = plain(ev.title).replace(/[[\]]/g, "\\$&");
-    const name = ev.message_id && guild ? `[${title}](https://discord.com/channels/${guild}/${channel}/${ev.message_id})` : title;
-    const n = Object.keys(ev.signups || {}).length;
-    return `**${name}**\n<t:${ev.at}:F> · <t:${ev.at}:R>\n${[ev.kind, `${ev.size ? `${n}/${ev.size}` : n} signed up`, ev.weekly ? "weekly" : null].filter(Boolean).join(" · ")}`;
-  });
-  const shown = [];
+  const link = (ev) => (ev.message_id && guild ? `https://discord.com/channels/${guild}/${channel}/${ev.message_id}` : null);
+  const title = (ev) => plain(String(ev.title || "").replace(/\s+/g, " ").trim()) || "Event";
+  const inner = [text("## 📅 Upcoming events")];
   let len = 0;
-  for (const e of entries) {
-    if (len + e.length + 2 > LIMIT) break;
-    shown.push(e);
-    len += e.length + 2;
+  const cards = [];
+  for (const ev of events.slice(0, CARDS)) {
+    const n = Object.keys(ev.signups || {}).length, need = roles(ev);
+    const body = [
+      `### ${KIND[ev.kind] || "📌"} ${title(ev)}`,
+      `<t:${ev.at}:F> · **<t:${ev.at}:R>**`,
+      ev.size ? `${bar(n, ev.size)} **${n}/${ev.size}** signed up` : `**${n}** signed up`,
+      need,
+      `-# ${[ev.kind, ev.weekly ? "every week" : null, ev.gu ? `<${plain(ev.gu)}>` : null].filter(Boolean).join(" · ")}`,
+    ].filter((x) => x && x !== "-# ").join("\n");
+    if (len + body.length > LIMIT - 700) break;
+    len += body.length;
+    cards.push(line, link(ev) ? { type: 9, components: [text(body)], accessory: { type: 2, style: 5, label: "Sign up", url: link(ev) } } : text(body));
   }
-  if (shown.length < entries.length) shown.push(`…and ${entries.length - shown.length} more`);
+  inner.push(...cards);
+  const rest = events.slice(cards.length / 2), lines = [];
+  for (const ev of rest) {
+    const name = title(ev).replace(/[[\]]/g, "\\$&");
+    const l = `${KIND[ev.kind] || "📌"} ${link(ev) ? `[${name}](${link(ev)})` : `**${name}**`} · <t:${ev.at}:f>`;
+    if (len + l.length + 40 > LIMIT) break;
+    len += l.length + 1;
+    lines.push(l);
+  }
+  if (rest.length) {
+    if (lines.length < rest.length) lines.push(`…and ${rest.length - lines.length} more`);
+    inner.push(line, text(`**Later on**\n${lines.join("\n")}`));
+  }
+  if (!events.length) inner.push(line, text("Nothing planned yet. Make one with `/event create`, or in game with /muster."));
   return {
-    embeds: [{
-      title: "📅 Upcoming events",
-      description: shown.join("\n\n") || "Nothing planned yet. Make one with `/event create`, or in game with /muster.",
-      color: 0xe6b862,
-    }],
+    flags: 1 << 15,                // made of components (Discord's IS_COMPONENTS_V2)
+    components: [{ type: 17, accent_color: 0xe6b862, components: inner }],
     allowed_mentions: { parse: [] },
   };
 }
@@ -48,7 +92,8 @@ export async function syncTimeline(env, discord, { post = false } = {}) {
   let st = null;
   try { st = row && JSON.parse(row.v); } catch { /* start over */ }
   if (!st || st.channel !== discord.channel) st = { channel: discord.channel, id: null, hash: null, old: null };
-  if (!post && !st.id) return;
+  const restyle = st.id && st.look !== LOOK;
+  if (!post && (!st.id || restyle)) return;
   const save = () => env.DB.prepare("INSERT OR REPLACE INTO settings (k, v) VALUES ('timeline', ?)").bind(JSON.stringify(st)).run();
 
   const rows = (await env.DB.prepare("SELECT id, data, at, message_id FROM events WHERE alive = 1 AND at > ? ORDER BY at, id").bind(now()).all()).results;
@@ -57,7 +102,7 @@ export async function syncTimeline(env, discord, { post = false } = {}) {
   const msg = timelineMessage(events, await eventsGuild(env), discord.channel);
   const hash = JSON.stringify(msg);
 
-  const buried = st.id && rows.some((r) => r.message_id && later(r.message_id, st.id));
+  const buried = restyle || (st.id && rows.some((r) => r.message_id && later(r.message_id, st.id)));
   if (st.id && !(post && buried)) {
     if (post || st.hash !== hash) {                   // the timer always asks, to notice if it was deleted
       const r = await discord.edit(st.id, msg);
@@ -69,7 +114,7 @@ export async function syncTimeline(env, discord, { post = false } = {}) {
   if (!post) return;
   if (!st.id || buried) {
     const id = (await discord.post(msg)).id;
-    st = { channel: discord.channel, id, hash, old: st.id || st.old };
+    st = { channel: discord.channel, id, hash, look: LOOK, old: st.id || st.old };
     await save();
   }
   if (st.old) { await discord.remove(st.old); st.old = null; await save(); }

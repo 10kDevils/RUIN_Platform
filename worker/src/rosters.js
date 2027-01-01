@@ -1,9 +1,8 @@
 // Guild rosters in Discord: a thread per guild in the roster channel
 // (ROSTER_CHANNEL_ID). The channel itself holds one line per guild (how
 // many members, how many online) with the guild's thread on it; the roster is
-// one message in the thread, edited in place: full name, class, level and when
-// they were last online, most recently online first. A guild too big for one
-// message shows who's online there and has everyone in an attached file.
+// in the thread, edited in place. Each member shows full name, class, level
+// and when they were last online, most recently online first.
 // Rosters come from Scribe uploads: RUIN Core shares every guild's roster
 // with the org, and saves them where the Scribe can read them.
 
@@ -54,72 +53,40 @@ export function sortMembers(roster) {
   });
 }
 
-const className = (m) => CLASS[m.c] || (m.c ? m.c[0] + m.c.slice(1).toLowerCase() : "Unknown");
-
 function line(roster, m) {
-  const who = `**${plain(m.n)}** · ${className(m)} · ${m.l || "?"}`;
+  const cls = CLASS[m.c] || (m.c ? m.c[0] + m.c.slice(1).toLowerCase() : "?");
+  const who = `**${plain(m.n)}** · ${cls} · ${m.l || "?"}`;
   if (m.on) return `🟢 ${who} · online`;
   const seen = lastSeen(roster, m);
   return `${who} · ${seen ? `<t:${seen}:R>` : "last online unknown"}`;
 }
 
-// The whole roster as a text file, in columns (Discord shows a text file's
-// contents in the message, and opens it in full on a click).
-function rosterFile(roster, members) {
-  const rows = members.map((m) => {
-    const seen = lastSeen(roster, m);
-    return [String(m.n).split("-")[0], className(m), String(m.l || "?"), m.on ? "online" : seen ? new Date(seen * 1000).toISOString().slice(0, 10) : "unknown"];
-  });
-  rows.unshift(["Name", "Class", "Level", "Last online"]);
-  const wide = [0, 1, 2].map((c) => Math.max(...rows.map((r) => [...r[c]].length)) + 2);
-  const text = rows.map((r) => r.map((v, c) => (c < 3 ? v + " ".repeat(wide[c] - [...v].length) : v)).join("")).join("\n") + "\n";
-  const slug = roster.guild.normalize("NFKD").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "guild";
-  return { name: `${slug}-roster.txt`, text };
-}
-
-// Who's online, a line per class: "**Druid (2)** Brain Kills 56, Dewm Gir 57".
-// If even that is too long, the lowest levels are left to the file.
-function onlineByClass(online) {
-  const names = (list) => list.map((m) => `${plain(String(m.n).split("-")[0])} ${m.l || "?"}`);
-  let kept = [...online].sort((a, b) => b.l - a.l || a.n.localeCompare(b.n));
-  for (;;) {
-    const by = new Map();
-    for (const m of online) by.set(className(m), { total: (by.get(className(m))?.total || 0) + 1, list: [] });
-    for (const m of kept) by.get(className(m)).list.push(m);
-    const text = [...by.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([cls, { total, list }]) => {
-      const more = total - list.length;
-      list.sort((a, b) => a.n.localeCompare(b.n));
-      return `**${cls} (${total})** ${[...names(list), ...(more ? [`+${more} more`] : [])].join(", ")}`;
-    }).join("\n");
-    if (text.length <= DESC_LIMIT - 200) return text;
-    kept = kept.slice(0, Math.floor(kept.length * 0.95));
-  }
-}
-
-// The roster as one Discord message. A guild small enough is listed whole.
-// Discord allows 4096 characters, about 60 members, so for a bigger one the
-// message lists who's online and everyone is in the attached file.
-// The guild's name and counts are in the channel's line (rosterHead), which
-// Discord shows again at the top of the thread, so they aren't repeated here.
-export function rosterMessage(roster, index = 0) {
+// The roster as one or more Discord messages (one embed each).
+export function rosterMessages(roster, index = 0) {
   const members = sortMembers(roster);
-  const whole = members.map((m) => line(roster, m)).join("\n");
-  const fits = whole.length <= DESC_LIMIT;
-  const msg = {
-    content: fits ? "Full roster" : "Who's online, and the full roster as a file",
+  const online = members.filter((m) => m.on).length;
+  const pages = [];
+  let cur = [];
+  let len = 0;
+  for (const m of members) {
+    const l = line(roster, m);
+    if (len + l.length + 1 > DESC_LIMIT && cur.length) { pages.push(cur); cur = []; len = 0; }
+    cur.push(l);
+    len += l.length + 1;
+  }
+  if (cur.length || !pages.length) pages.push(cur);
+  return pages.map((lines, i) => ({
+    content: "",
     embeds: [{
-      description: fits ? whole || "No members." : onlineByClass(members.filter((m) => m.on)) || "Nobody was online.",
+      title: plain(roster.guild) + (pages.length > 1 ? ` (${i + 1}/${pages.length})` : ""),
+      description: lines.join("\n") || "No members.",
       color: COLORS[index % COLORS.length],
-      footer: { text: "Roster as of" },
+      footer: { text: `${members.length} member${members.length === 1 ? "" : "s"} · ${online} online · roster as of` },
       timestamp: new Date(roster.t * 1000).toISOString(),
     }],
     allowed_mentions: { parse: [] },
-  };
-  return { msg, file: fits ? null : rosterFile(roster, members) };
+  }));
 }
-
-// The same message for when the bot isn't allowed to attach files.
-const withoutFile = (msg) => ({ ...msg, content: "Who's online (to attach the full roster, RUIN Herald needs Attach Files here)" });
 
 const now = () => Math.floor(Date.now() / 1000);
 
@@ -157,8 +124,8 @@ export function rosterHead(roster) {
 const threadName = (guild) => guild.replace(/\s+/g, " ").trim().slice(0, 100) || "Roster";
 const KEEP_OPEN = 10080;          // minutes without a message before Discord tucks a thread away (7 days, its longest)
 // Discord calls per run. Cloudflare's free plan allows a Worker 50 a run, and
-// a guild takes 2 when it changes, 3 when it's new; what's left waits for the
-// next run, 5 minutes later, guilds updated longest ago first.
+// a guild of 1,000 alone is about 20 messages; what's left waits for the next
+// run, 5 minutes later, guilds updated longest ago first.
 const CALLS_PER_RUN = 30;
 class OutOfCalls extends Error {}
 
@@ -184,20 +151,20 @@ export async function syncRosters(env, calls = CALLS_PER_RUN) {
   let state = await setting(env, "roster_threads");
   if (!state || state.channel !== channel) state = { channel, guilds: {} };
   const save = () => put(env, "roster_threads", state);
-  const call = (method, path, body, file) => {
+  const call = (method, path, body) => {
     if (calls-- <= 0) throw new OutOfCalls();
-    return discord.call(method, path, body, file);
+    return discord.call(method, path, body);
   };
   const inThread = (g, id) => `/channels/${g.id}/messages${id ? "/" + id : ""}`;
   const inChannel = (id) => `/channels/${channel}/messages${id ? "/" + id : ""}`;
 
   // Edit a message in a guild's thread. Discord refuses edits in a thread it
   // has tucked away for being quiet, so that one is opened again first.
-  async function editPage(g, id, msg, file) {
-    try { return await call("PATCH", inThread(g, id), msg, file); } catch (e) {
+  async function editPage(g, id, msg) {
+    try { return await call("PATCH", inThread(g, id), msg); } catch (e) {
       if (!/\b50083\b/.test(String(e))) throw e;
       const r = await call("PATCH", `/channels/${g.id}`, { archived: false });
-      return r.missing ? r : call("PATCH", inThread(g, id), msg, file);
+      return r.missing ? r : call("PATCH", inThread(g, id), msg);
     }
   }
 
@@ -216,7 +183,6 @@ export async function syncRosters(env, calls = CALLS_PER_RUN) {
     await save();
   }
 
-  let noFiles = false;                  // the bot may not attach files in the roster channel
   async function syncGuild(roster, index) {
     const name = roster.guild;
     const head = rosterHead(roster), headHash = await sha(JSON.stringify(head));
@@ -236,33 +202,25 @@ export async function syncRosters(env, calls = CALLS_PER_RUN) {
       g.thread = true;
       await save();
     }
-    const { msg, file } = rosterMessage(roster, index);
-    const place = async (m, f) => {
-      const hash = await sha(JSON.stringify([m, f || null]));
-      if (g.pages[0] && g.pages[0].hash === hash) return true;
-      const r = g.pages[0] ? await editPage(g, g.pages[0].id, m, f) : await call("POST", inThread(g), m, f);
-      // the message or the whole thread was deleted: put the guild up again on the next pass
-      if (r.missing) { await takeDown(name); return false; }
-      if (g.pages[0]) g.pages[0].hash = hash; else g.pages.push({ id: r.id, hash });
-      if (f) g.pages[0].file = true; else if (f === null) delete g.pages[0].file;
-      await save();
-      return true;
-    };
-    let up;
-    if (file && !noFiles) {
-      try { up = await place(msg, file); } catch (e) {
-        if (!/\b403\b/.test(String(e))) throw e;
-        noFiles = true;                 // or nothing may be sent here at all: the next try tells
+    const want = rosterMessages(roster, index);
+    for (let i = 0; i < want.length; i++) {
+      const hash = await sha(JSON.stringify(want[i]));
+      if (g.pages[i] && g.pages[i].hash === hash) continue;
+      if (g.pages[i]) {
+        // (0.1.22 to 0.1.26 attached a big guild's roster as a file: it goes)
+        const r = await editPage(g, g.pages[i].id, g.pages[i].file ? { ...want[i], attachments: [] } : want[i]);
+        if (!r.missing) { g.pages[i].hash = hash; delete g.pages[i].file; await save(); continue; }
+        // a page or the whole thread was deleted: put the guild up again, in
+        // order, on the next pass
+        await takeDown(name);
+        return false;
       }
+      const r = await call("POST", inThread(g), want[i]);
+      if (r.missing) { await takeDown(name); return false; }
+      g.pages.push({ id: r.id, hash });
+      await save();
     }
-    if (up === undefined) {
-      // naming attachments at all, even to take one off, may need Attach Files, so
-      // that's only done when there is one (null takes it off)
-      up = await place(file ? withoutFile(msg) : msg, !file && g.pages[0] && g.pages[0].file ? null : undefined);
-    }
-    if (!up) return false;
-    // messages from when a roster was spread over several
-    while (g.pages.length > 1) {
+    while (g.pages.length > want.length) {
       await call("DELETE", inThread(g, g.pages[g.pages.length - 1].id));
       g.pages.pop();
       await save();
@@ -306,10 +264,8 @@ export async function syncRosters(env, calls = CALLS_PER_RUN) {
   if (firstError) {
     const text = String(firstError.message || firstError);
     await put(env, "roster_error", /\b403\b/.test(text)
-      ? `RUIN Herald needs View Channel, Send Messages, Create Public Threads and Send Messages in Threads in the roster channel. (Discord refused: ${text.slice(0, 200)})`
+      ? "RUIN Herald needs View Channel, Send Messages, Create Public Threads and Send Messages in Threads in the roster channel."
       : text.slice(0, 300));
-  } else if (noFiles) {
-    await put(env, "roster_error", "RUIN Herald needs Attach Files in the roster channel to show the whole roster of a big guild.");
   } else if (done) await env.DB.prepare("DELETE FROM settings WHERE k = 'roster_error'").run();
   return { guilds: done, of: rows.length, more: calls < 0 };
 }

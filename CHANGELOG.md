@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.27
+
+- **Rosters are a line per member again** (name, class, level, last online), over as many messages in the guild's thread as it takes. The attached file is gone, and Attach Files isn't needed.
+- **The upcoming events message has a new look:** a card per event with its type's icon, a bar for how full it is, what each role still needs, and a Sign up button that jumps to the event's post. Past the first 8, events get a line each.
+
 ## 0.1.26
 
 - **Upcoming events in one message.** The events channel has one message listing every upcoming event, soonest first: name (a link to its post), time, type and how many signed up. It updates as events and sign-ups change, and moves below the newest event post so it's what the channel opens on.

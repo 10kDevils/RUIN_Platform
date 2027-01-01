@@ -99,11 +99,21 @@ test("cleanEvent keeps Melee and Ranged sign-ups and the split", () => {
 });
 
 import { timelineMessage } from "../src/timeline.js";
-test("the timeline stays within Discord's limit and counts what's left out", () => {
-  const events = Array.from({ length: 60 }, (_, i) => ({ id: "e" + i, title: "A Fairly Long Event Name " + i, kind: "Dungeon", size: 5, at: 1797000000 + i, signups: {}, message_id: "1588636222660542516" }));
-  const d = timelineMessage(events, "680969721348227075", "1579895325185937409").embeds[0].description;
-  assert.ok(d.length <= 4096);
-  const shown = d.match(/signed up/g).length;
-  assert.ok(shown > 10 && d.endsWith(`…and ${60 - shown} more`));
-  assert.match(timelineMessage([], "1", "2").embeds[0].description, /Nothing planned/);
+const all = (c) => [c, ...(c.components || []).flatMap(all), ...(c.accessory ? [c.accessory] : [])];
+test("the timeline stays within Discord's limits and counts what's left out", () => {
+  const events = Array.from({ length: 60 }, (_, i) => ({ id: "e" + i, title: "A Fairly Long Event Name For Testing " + i, kind: "Dungeon", size: 5, gu: "RUINOUS", weekly: true, need: [1, 1, 3], needDps: [1, 2], at: 1797000000 + i, signups: {}, message_id: "1588636222660542516" }));
+  for (const count of [0, 1, 7, 8, 9, 20, 60]) {
+    const parts = timelineMessage(events.slice(0, count), "680969721348227075", "1579895325185937409").components.flatMap(all);
+    const words = parts.filter((p) => p.type === 10).map((p) => p.content).join("");
+    assert.ok(parts.length <= 40 && words.length <= 4000, `${count} events: ${parts.length} parts, ${words.length} characters`);
+    const shown = (words.match(/For Testing \d+/g) || []).length, more = Number((words.match(/and (\d+) more/) || [0, 0])[1]);
+    assert.equal(shown + more, count);
+  }
+});
+
+test("a timeline card: time, how full it is, what each role needs, and a button to the post", () => {
+  const sign = Object.fromEntries(Array.from({ length: 12 }, (_, i) => ["g" + i, { n: "P" + i, role: i < 2 ? "T" : "M" }]));
+  const [card] = timelineMessage([{ id: "a", title: "Molten Core", kind: "Raid", size: 40, need: [5, 10, 25], needDps: [12, 13], at: 1797000000, signups: sign, message_id: "77" }], "1", "2").components.flatMap(all).filter((p) => p.type === 9);
+  assert.match(card.components[0].content, /^### 🐉 Molten Core\n<t:1797000000:F> · \*\*<t:1797000000:R>\*\*\n▰▰▰▱▱▱▱▱▱▱ \*\*12\/40\*\* signed up\n🛡️ 2\/5 {2}❤️‍🩹 0\/10 {2}⚔️ 10\/12 {2}🏹 0\/13\n-# Raid$/u);
+  assert.equal(card.accessory.url, "https://discord.com/channels/1/2/77");
 });

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanRoster, sortMembers, rosterHead, rosterMessage } from "../src/rosters.js";
+import { cleanRoster, sortMembers, rosterHead, rosterMessages } from "../src/rosters.js";
 
 const T = 1797000000;
 const roster = (members) => cleanRoster({ guild: "Ashen Order", t: T, members });
@@ -17,7 +17,7 @@ test("most recently online first: online, then by last seen, unknown last", () =
 });
 
 test("each line has full name, class, level and last online as a Discord time", () => {
-  const { msg } = rosterMessage(roster([
+  const [msg] = rosterMessages(roster([
     { n: "Bob-Realm", l: 40, c: "ROGUE", on: false, h: 3 },
     { n: "Amy-Realm", l: 30, c: "DEATHKNIGHT", on: true },
   ]));
@@ -25,38 +25,28 @@ test("each line has full name, class, level and last online as a Discord time", 
   assert.equal(d[0], "🟢 **Amy-Realm** · Death Knight · 30 · online");
   const seen = Math.floor((T - 3 * 3600) / 3600) * 3600;
   assert.equal(d[1], `**Bob-Realm** · Rogue · 40 · <t:${seen}:R>`);
+  assert.match(msg.embeds[0].footer.text, /^2 members · 1 online/);
   assert.equal(rosterHead(roster([{ n: "Amy", on: true }, { n: "Bob" }])).content, `**Ashen Order** · 2 members · 1 online · updated <t:${T}:R>`);
   assert.deepEqual(msg.allowed_mentions, { parse: [] });
 });
 
-test("a big guild is one message: who's online by class, everyone in the file", () => {
+test("a big guild splits into several posts, each within Discord's limits", () => {
   const members = [];
-  for (let i = 0; i < 1000; i++) members.push({ n: `Member${i} Lastname-SomeRealm`, l: i % 60 + 1, c: i % 2 ? "WARRIOR" : "DRUID", on: i < 160, h: i < 160 ? undefined : i });
-  const { msg, file } = rosterMessage(roster(members));
-  const d = msg.embeds[0].description;
-  assert.ok(d.length <= 4096);
-  assert.match(d, /^\*\*Druid \(80\)\*\* Member0 Lastname 1, /);
-  assert.equal(d.match(/Lastname/g).length, 160);
-  assert.equal(file.name, "Ashen-Order-roster.txt");
-  const rows = file.text.trim().split("\n");
-  assert.equal(rows.length, 1001);
-  assert.match(rows[1], /^Member0 Lastname +Druid +1 +online$/);
-  assert.match(rows[1000], /^Member999 Lastname +Warrior +40 +\d{4}-\d\d-\d\d$/);
-});
-
-test("too many online for one message: the lowest levels are left to the file", () => {
-  const members = [];
-  for (let i = 0; i < 600; i++) members.push({ n: `Member${i} Lastname`, l: i < 100 ? 60 : 20, c: "MAGE", on: true });
-  const { msg, file } = rosterMessage(roster(members));
-  const d = msg.embeds[0].description;
-  assert.ok(d.length <= 4096);
-  assert.equal(d.match(/Lastname 60/g).length, 100);
-  assert.match(d, /\*\*Mage \(600\)\*\*.*, \+\d+ more$/);
-  assert.equal(file.text.trim().split("\n").length, 601);
+  for (let i = 0; i < 400; i++) members.push({ n: `Member${i}-SomeLongRealmName`, l: 60, c: "WARRIOR", on: false, h: i });
+  const msgs = rosterMessages(roster(members));
+  assert.ok(msgs.length >= 3, `${msgs.length} posts`);
+  for (const m of msgs) {
+    assert.ok(m.embeds[0].description.length <= 4096);
+    const total = m.embeds[0].title.length + m.embeds[0].description.length + m.embeds[0].footer.text.length;
+    assert.ok(total <= 6000);
+  }
+  assert.match(msgs[0].embeds[0].title, /\(1\/\d\)$/);
+  const lines = msgs.flatMap((m) => m.embeds[0].description.split("\n"));
+  assert.equal(lines.length, 400);
 });
 
 test("names can't break formatting or ping anyone", () => {
-  const { msg } = rosterMessage(roster([{ n: "@everyone*_x", l: 1, c: "MAGE", on: true }]));
+  const [msg] = rosterMessages(roster([{ n: "@everyone*_x", l: 1, c: "MAGE", on: true }]));
   assert.ok(!msg.embeds[0].description.includes("@everyone"));
   assert.ok(msg.embeds[0].description.includes("\\*\\_x"));
 });

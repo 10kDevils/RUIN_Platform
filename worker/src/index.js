@@ -19,7 +19,7 @@ import { POST_LIFE, retirePosts, dropStoppedSeries, waitsForPrevious, sweepRemin
 import { syncTimeline } from "./timeline.js";
 import { applyLinkClaims, withDiscord, discordRowsFor, inbox } from "./signups.js";
 
-const VERSION = "0.1.26";
+const VERSION = "0.1.27";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 
