@@ -59,10 +59,12 @@ check(/No guild called/.test(await event("mirror", { guild: "Nobody" })), "an un
 check(/Every event is/.test(await event("mirror", {})), "set up in another channel of this server");
 let c = await inChannel("333");
 check(c.titles.join() === "Molten Core,Blackwing Lair" && c.posts.every((m) => m.components[0].components.length === 5), "it has every event at once, with buttons");
+check(c.posts.every((m) => m.components[1]?.components[0].label === "Add a picture"), "and Add a picture, as in the main channel");
 check(c.lists.length === 1 && /"op:mc".*"op:bwl"/.test(JSON.stringify(c.lists[0])), "and its own upcoming events, with sign-up buttons");
 check(/Briar Fang.*events are/.test(await event("mirror", { guild: "briar fang", role: "r-raider" }, { guild: AWAY, channel: "444" })), "set up in another server, for one guild");
 c = await inChannel("444");
 check(c.titles.join() === "Blackwing Lair" && !/Molten/.test(JSON.stringify(c.all)) && JSON.stringify(c.lists).includes("op:bwl"), "only that guild's events there");
+check(c.posts[0].components.length === 1, "without Add a picture, which is for the main server");
 check((await health()).mirrors === 2, "/health counts them");
 const ids = (await inChannel("333")).all.map((m) => m.id).join();
 await tick();

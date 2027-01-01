@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.36
+
+- **Add a picture from the post.** Event posts without a picture have an Add a picture button, which opens the upload window for the event's creator (or members with Manage Events) and tells anyone else why not. It goes once there's a picture; `/event image` changes or removes it. Copies in other servers don't have it.
+- The sign-up pop-up links to the event's picture. Discord can't show one in a pop-up.
+
 ## 0.1.35
 
 - The sign-up pop-up is shorter, so the role choices show without scrolling.

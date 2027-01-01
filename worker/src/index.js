@@ -22,7 +22,7 @@ import { syncMirrors, sweepMirrors, mirrorsOf } from "./mirrors.js";
 import { classIcons, uploadClassIcons } from "./classicons.js";
 import { applyLinkClaims, withDiscord, discordRowsFor, inbox } from "./signups.js";
 
-const VERSION = "0.1.35";
+const VERSION = "0.1.36";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 
@@ -182,7 +182,7 @@ async function shownEvent(env, row) {
   return { ...ev, ...(await extrasFor(env, row.id)), icons: await classIcons(env) };
 }
 function messageFor(row, ev) {
-  return eventMessage(ev, { ended: now() >= row.at + KEEP_AFTER });
+  return eventMessage(ev, { ended: now() >= row.at + KEEP_AFTER, picture: now() < row.at });
 }
 
 // The event's post, then its Discord event. What they show (whole names from

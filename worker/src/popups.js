@@ -2,7 +2,7 @@
 //   op:<event>   the Sign up button on an upcoming events message: the event as
 //                its post shows it, and a choice of role. Discord allows no
 //                buttons in a pop-up, so it's a choice and Submit (sg:<event>).
-//   ip:<event>   Add a picture: a place to upload one (img:<event>).
+//   ip:<event>   Add a picture, on event posts without one: a place to upload one (img:<event>).
 
 import { ROLE, eventMessage, plain } from "./discord.js";
 
@@ -24,7 +24,8 @@ export function signupPopup(ev, guid) {
   });
   if (mine) options.push({ value: "X", label: "Withdraw" });
   return { type: 9, data: { custom_id: `sg:${ev.id}`, title: heading(ev.title), components: [
-    { type: 10, content: [e.description, ...fields].join("\n").slice(0, 3900) },
+    // a pop-up can't show a picture, only link to it
+    { type: 10, content: [e.description, ...(ev.image && ev.image.url ? [`🖼️ [See the picture](${ev.image.url})`] : []), ...fields].join("\n").slice(0, 3900) },
     label(mine ? "Change your sign-up" : "Sign up as", { type: 21, custom_id: "role", options, required: true }),
   ] } };
 }

@@ -41,7 +41,7 @@ export const COMMANDS = [EVENT_COMMAND, {
 export const HELP = [
   "**RUIN Herald** — RUIN Muster events, here and in game",
   "`/event create` — make an event: title, date, time, type, size, note, picture",
-  "`/event image` — add, change or remove the picture of an event you made",
+  "`/event image` — change or remove the picture of an event you made (to add one, use Add a picture on its post)",
   "`/event delete` — delete an event you made (here, or in game as your linked character)",
   "`/event link` — link your Discord account to your WoW character (to sign up and make events)",
   "`/event sync` — paste a Copy for Discord code from RUIN Muster (Manage Server or a sync role)",
@@ -221,6 +221,7 @@ export async function interactions(req, env, ctx, deps) {
     : i.type === 3 && i.data && /^ip:/.test(i.data.custom_id || "") ? i.data.custom_id.slice(3) : null;
   if (wants !== null) {
     const r = await pictureFor(env, i, wants);
+    if (r.error) ctx.waitUntil(trackReply(env, i, "image:" + wants).catch((e) => console.error(e)));
     return reply(r.error ? { type: 4, data: { content: r.error, flags: EPHEMERAL, allowed_mentions: { parse: [] } } } : picturePopup(wants, r.ev.title));
   }
   if (i.type === 2 && i.data && i.data.name === "event") {

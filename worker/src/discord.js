@@ -33,7 +33,8 @@ const short = (n) => plain(String(n || "?").split("-")[0]);
 // a sign-up's name: the whole name from the guild roster when known
 const who = (s) => short(s.fn || s.n);
 
-export function eventMessage(ev, { ended = false } = {}) {
+// picture: offer Add a picture while there is none (the main server only).
+export function eventMessage(ev, { ended = false, picture = false } = {}) {
   const signups = Object.values(ev.signups || {});
   const have = { T: 0, H: 0, M: 0, R: 0, D: 0 };
   for (const s of signups) if (s.role in have) have[s.role]++;
@@ -109,7 +110,7 @@ export function eventMessage(ev, { ended = false } = {}) {
       { type: 2, style: 2, label: "Melee", emoji: onButton(roleIcon(ev.icons, "M")), custom_id: `su:${ev.id}:M` },
       { type: 2, style: 2, label: "Ranged", emoji: onButton(roleIcon(ev.icons, "R")), custom_id: `su:${ev.id}:R` },
       { type: 2, style: 4, label: "Withdraw", custom_id: `su:${ev.id}:X` },
-    ] }],
+    ] }, ...(picture && !ev.image ? [{ type: 1, components: [{ type: 2, style: 2, label: "Add a picture", emoji: { name: "🖼️" }, custom_id: `ip:${ev.id}` }] }] : [])],
     allowed_mentions: { parse: [] },
   };
 }

@@ -197,7 +197,7 @@ export async function pictureFor(env, i, eventId) {
   const allowed = await hasRole(env, i, eventRoleNames(env), "add event images");
   if (!allowed.ok) return { error: "❌ " + allowed.why };
   const row = await env.DB.prepare("SELECT id, data, at, alive FROM events WHERE id = ?").bind(eventId).first();
-  if (!row || !row.alive || row.at <= now()) return { error: "❌ Pick an upcoming event from the list as you type." };
+  if (!row || !row.alive || row.at <= now()) return { error: "❌ Only upcoming events can get a picture. Pick one from the list as you type." };
   const ev = JSON.parse(row.data);
   if (!(await mayChangeImage(env, i, eventId, ev))) return { error: `❌ Only whoever made **${plain(ev.title)}** can change its picture.` };
   return { ev };

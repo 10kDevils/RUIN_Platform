@@ -42,7 +42,7 @@ export async function syncMirrors(env, shown, { only, post = false } = {}) {
   const mirrors = (await mirrorsOf(env)).filter((m) => !only || m.channel_id === only);
   if (!mirrors.length) return;
   const posts = (await env.DB.prepare("SELECT * FROM mposts").all()).results;
-  const t = now();
+  const t = now(), main = await eventsGuild(env);
   for (const m of mirrors) {
     if (!only && m.error && m.error_t > t - RETRY) continue;
     const discord = new Discord(env, m.channel_id);
@@ -50,7 +50,7 @@ export async function syncMirrors(env, shown, { only, post = false } = {}) {
       for (const { row, ev, messageId } of shown) {
         if (!room(env)) return;
         const cur = posts.find((p) => p.channel_id === m.channel_id && p.event_id === row.id);
-        if (ev && messageId && t < row.at + POST_LIFE && wants(m, ev)) await copy(env, discord, m, row.id, cur, eventMessage(ev));
+        if (ev && messageId && t < row.at + POST_LIFE && wants(m, ev)) await copy(env, discord, m, row.id, cur, eventMessage(ev, { picture: m.guild_id === main && t < row.at }));
         else if (cur) await uncopy(env, cur);
       }
       if (!room(env)) return;
