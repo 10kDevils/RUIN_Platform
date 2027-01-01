@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.32
+
+- Class icons have a border in their class's color.
+
 ## 0.1.31
 
 - The Tank, Healer and Melee icons are brightened to match Ranged.

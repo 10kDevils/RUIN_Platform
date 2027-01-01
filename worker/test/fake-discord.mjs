@@ -14,7 +14,7 @@ const sched = new Map();                // Discord events (guild scheduled event
 let forbidSched = false;
 const threads = new Map();              // id -> { name, parent, archived }
 const goneThreads = new Set();
-const emojis = [{ id: "77", name: "warrior" }, { id: "78", name: "tank" }];     // one already there, as after an interrupted upload
+const emojis = [{ id: "77", name: "class_warrior" }, { id: "79", name: "warrior" }, { id: "78", name: "tank" }];     // one already there, as after an interrupted upload
 const shut = new Set();                 // channels the bot may not use
 let forbidThreads = false, forbidFiles = false;
 const fits = (m) => (m?.embeds?.[0]?.description || "").length <= 4096;

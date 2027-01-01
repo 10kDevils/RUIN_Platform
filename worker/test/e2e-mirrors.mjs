@@ -73,8 +73,8 @@ const everywhere = async (title, re) => { for (const ch of ["111", "333", "444"]
 check(/role/.test(await press("bwl", "H", "900", ["r-nobody"], AWAY)), "not without a role that may");
 check(/Signed up/.test(await press("bwl", "H", "900", ["r-raider"], AWAY)) && await everywhere("Blackwing Lair", /Cora Elm/), "a press in the other server shows on every copy");
 const em = await (await fetch(fake + "/_emojis")).json();
-check(em.length === 14 && !em.some((e) => e.name === "tank") && em.filter((e) => e.name === "warrior").length === 1, "the icons are uploaded once, keeping what was there, and a replaced one is deleted");
-check(await everywhere("Blackwing Lair", new RegExp(`<:priest:${em.find((e) => e.name === "priest").id}> Cora Elm`)), "the class shows as its icon on every copy");
+check(em.length === 14 && !em.some((e) => ["tank", "warrior"].includes(e.name)) && em.filter((e) => e.name === "class_warrior").length === 1, "the icons are uploaded once, keeping what was there, and a replaced one is deleted");
+check(await everywhere("Blackwing Lair", new RegExp(`<:class_priest:${em.find((e) => e.name === "class_priest").id}> Cora Elm`)), "the class shows as its icon on every copy");
 {
   const id = (n) => em.find((e) => e.name === n).id, x = await inChannel("444"), p = x.posts[0];
   check(p.components[0].components.slice(0, 4).map((b) => b.emoji.id).join() === ["role_tank", "role_healer", "role_melee", "ranged"].map(id).join(), "the buttons have Muster's role icons");
