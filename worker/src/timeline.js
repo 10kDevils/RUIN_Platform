@@ -8,8 +8,9 @@
 // Setting 'timeline': { channel, id, hash, look, old } (old: an earlier copy that
 // still has to be deleted).
 
-import { plain, ROLE_ICON } from "./discord.js";
+import { plain, roleIcon } from "./discord.js";
 import { eventsGuild } from "./events.js";
+import { classIcons } from "./classicons.js";
 import { withDiscord } from "./signups.js";
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -31,28 +32,28 @@ const bar = (n, size) => {
 };
 
 // How full each role is, for the roles the event asks for.
-function roles(ev) {
+function roles(ev, icons) {
   const have = { T: 0, H: 0, M: 0, R: 0, D: 0 };
   for (const s of Object.values(ev.signups || {})) if (s.role in have) have[s.role]++;
   const [t, h, dps] = ev.need || [0, 0, 0];
   const split = Array.isArray(ev.needDps) ? ev.needDps : null;
   return [
-    t && `${ROLE_ICON.T} ${have.T}/${t}`,
-    h && `${ROLE_ICON.H} ${have.H}/${h}`,
-    ...(split ? [split[0] && `${ROLE_ICON.M} ${have.M}/${split[0]}`, split[1] && `${ROLE_ICON.R} ${have.R}/${split[1]}`]
-      : [dps && `${ROLE_ICON.D} ${have.M + have.R + have.D}/${dps}`]),
+    t && `${roleIcon(icons, "T")} ${have.T}/${t}`,
+    h && `${roleIcon(icons, "H")} ${have.H}/${h}`,
+    ...(split ? [split[0] && `${roleIcon(icons, "M")} ${have.M}/${split[0]}`, split[1] && `${roleIcon(icons, "R")} ${have.R}/${split[1]}`]
+      : [dps && `${roleIcon(icons, "D")} ${have.M + have.R + have.D}/${dps}`]),
   ].filter(Boolean).join("  ");
 }
 
 // events: [{ id, title, kind, size, at, signups, message_id }], soonest first
-export function timelineMessage(events, guild, channel) {
+export function timelineMessage(events, guild, channel, icons = {}) {
   const link = (ev) => (ev.message_id && guild ? `https://discord.com/channels/${guild}/${channel}/${ev.message_id}` : null);
   const title = (ev) => plain(String(ev.title || "").replace(/\s+/g, " ").trim()) || "Event";
   const inner = [text("## 📅 Upcoming events")];
   let len = 0;
   const cards = [];
   for (const ev of events.slice(0, CARDS)) {
-    const n = Object.keys(ev.signups || {}).length, need = roles(ev);
+    const n = Object.keys(ev.signups || {}).length, need = roles(ev, icons);
     const body = [
       `### ${KIND[ev.kind] || "📌"} ${title(ev)}`,
       `<t:${ev.at}:F> · **<t:${ev.at}:R>**`,
@@ -108,7 +109,7 @@ export async function syncTimeline(env, discord, { post = false, mirror = null }
   }
   const dsign = (await env.DB.prepare("SELECT d.* FROM dsignups d JOIN events e ON e.id = d.event_id WHERE e.alive = 1 AND e.at > ?").bind(now()).all()).results;
   const events = rows.map((r) => ({ ...withDiscord(JSON.parse(r.data), dsign.filter((d) => d.event_id === r.id)), at: r.at, message_id: r.message_id }));
-  const msg = timelineMessage(events, mirror ? mirror.guild_id : await eventsGuild(env), discord.channel);
+  const msg = timelineMessage(events, mirror ? mirror.guild_id : await eventsGuild(env), discord.channel, await classIcons(env));
   const hash = JSON.stringify(msg);
 
   const buried = restyle || (st.id && rows.some((r) => r.message_id && later(r.message_id, st.id)));

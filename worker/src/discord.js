@@ -6,6 +6,14 @@ export const ROLE = { T: "Tank", H: "Healer", M: "Melee", R: "Ranged", D: "DPS" 
 // Button emoji must be ones Discord knows (✚ isn't). ❤️‍🩹 reads as healing
 // at a glance and stands out on a grey button.
 export const ROLE_ICON = { T: "🛡️", H: "❤️‍🩹", M: "⚔️", R: "🏹", D: "🗡️" };
+// A role's icon as text: the bot's own copy of RUIN Muster's (classicons.js),
+// or plain emoji while there isn't one. Older "D" sign-ups show as Melee does,
+// as in Muster.
+export const roleIcon = (icons, r) => (icons && icons[r === "D" ? "M" : r]) || ROLE_ICON[r];
+const onButton = (icon) => {
+  const m = icon.match(/^<:(\w+):(\d+)>$/);
+  return m ? { name: m[1], id: m[2] } : { name: icon };
+};
 export const CLASS = {
   WARRIOR: "Warrior", PALADIN: "Paladin", HUNTER: "Hunter", ROGUE: "Rogue", PRIEST: "Priest",
   SHAMAN: "Shaman", MAGE: "Mage", WARLOCK: "Warlock", DRUID: "Druid", DEATHKNIGHT: "Death Knight",
@@ -63,13 +71,13 @@ export function eventMessage(ev, { ended = false } = {}) {
     return { name: `${icon} ${label} ${head}`, value: shown.join("\n") || "—", inline: true };
   };
   const spacer = { name: "\u200b", value: "\u200b", inline: true };
-  const fields = [field(["T"], ROLE.T, ROLE_ICON.T, need[0]), field(["H"], ROLE.H, ROLE_ICON.H, need[1])];
+  const fields = [field(["T"], ROLE.T, roleIcon(ev.icons, "T"), need[0]), field(["H"], ROLE.H, roleIcon(ev.icons, "H"), need[1])];
   if (!split && need[2]) {
     // posted before the split, asking for damage as one number
-    fields.push(field(["M", "R", "D"], "DPS", ROLE_ICON.M, need[2]));
+    fields.push(field(["M", "R", "D"], "DPS", roleIcon(ev.icons, "M"), need[2]));
   } else {
-    fields.push(spacer, field(["M"], ROLE.M, ROLE_ICON.M, split && split[0]), field(["R"], ROLE.R, ROLE_ICON.R, split && split[1]));
-    fields.push(have.D ? field(["D"], ROLE.D, ROLE_ICON.D, 0) : spacer);   // signed up as DPS on an older version
+    fields.push(spacer, field(["M"], ROLE.M, roleIcon(ev.icons, "M"), split && split[0]), field(["R"], ROLE.R, roleIcon(ev.icons, "R"), split && split[1]));
+    fields.push(have.D ? field(["D"], ROLE.D, roleIcon(ev.icons, "D"), 0) : spacer);   // signed up as DPS on an older version
   }
 
   if (ev.roster && Object.keys(ev.roster).length) {
@@ -96,10 +104,10 @@ export function eventMessage(ev, { ended = false } = {}) {
       footer: { text: `Posted by ${short(ev.byFull || ev.by)}${ev.gu ? ` <${ev.gu}>` : ""} · sign up below or in game: /muster${signups.some((x) => x.via === "discord") ? " · 💬 signed up in Discord" : ""}` },
     }],
     components: ended ? [] : [{ type: 1, components: [
-      { type: 2, style: 2, label: "Tank", emoji: { name: "🛡️" }, custom_id: `su:${ev.id}:T` },
-      { type: 2, style: 2, label: "Healer", emoji: { name: ROLE_ICON.H }, custom_id: `su:${ev.id}:H` },
-      { type: 2, style: 2, label: "Melee", emoji: { name: ROLE_ICON.M }, custom_id: `su:${ev.id}:M` },
-      { type: 2, style: 2, label: "Ranged", emoji: { name: ROLE_ICON.R }, custom_id: `su:${ev.id}:R` },
+      { type: 2, style: 2, label: "Tank", emoji: onButton(roleIcon(ev.icons, "T")), custom_id: `su:${ev.id}:T` },
+      { type: 2, style: 2, label: "Healer", emoji: onButton(roleIcon(ev.icons, "H")), custom_id: `su:${ev.id}:H` },
+      { type: 2, style: 2, label: "Melee", emoji: onButton(roleIcon(ev.icons, "M")), custom_id: `su:${ev.id}:M` },
+      { type: 2, style: 2, label: "Ranged", emoji: onButton(roleIcon(ev.icons, "R")), custom_id: `su:${ev.id}:R` },
       { type: 2, style: 4, label: "Withdraw", custom_id: `su:${ev.id}:X` },
     ] }],
     allowed_mentions: { parse: [] },

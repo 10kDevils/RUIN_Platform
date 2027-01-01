@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.30
+
+- **Role icons match RUIN Muster.** Event posts, their sign-up buttons and the upcoming events message show the same Tank, Healer, Melee and Ranged icons as the addon. Like the class icons, they belong to the bot.
+
 ## 0.1.29
 
 - **Class icons on event posts.** Each sign-up shows its class's WoW icon in front of the name instead of the class's name after it. The icons belong to the bot, so they work on every copy in every server without adding anything there; the bot uploads them itself the first time.

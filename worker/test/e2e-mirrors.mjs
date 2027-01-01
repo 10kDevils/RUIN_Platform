@@ -73,8 +73,13 @@ const everywhere = async (title, re) => { for (const ch of ["111", "333", "444"]
 check(/role/.test(await press("bwl", "H", "900", ["r-nobody"], AWAY)), "not without a role that may");
 check(/Signed up/.test(await press("bwl", "H", "900", ["r-raider"], AWAY)) && await everywhere("Blackwing Lair", /Cora Elm/), "a press in the other server shows on every copy");
 const em = await (await fetch(fake + "/_emojis")).json();
-check(em.length === 10 && em.filter((e) => e.name === "warrior").length === 1, "the class icons are uploaded once, keeping what was there");
+check(em.length === 14 && em.filter((e) => e.name === "warrior").length === 1, "the icons are uploaded once, keeping what was there");
 check(await everywhere("Blackwing Lair", new RegExp(`<:priest:${em.find((e) => e.name === "priest").id}> Cora Elm`)), "the class shows as its icon on every copy");
+{
+  const id = (n) => em.find((e) => e.name === n).id, x = await inChannel("444"), p = x.posts[0];
+  check(p.components[0].components.slice(0, 4).map((b) => b.emoji.id).join() === ["tank", "healer", "melee", "ranged"].map(id).join(), "the buttons have Muster's role icons");
+  check(["tank", "healer", "melee", "ranged"].every((n) => p.embeds[0].fields.some((f) => f.name.startsWith(`<:${n}:${id(n)}> `))), "and so do the lists");
+}
 check(/<@&r-raider>/.test(await press("bwl", "H", "900", ["r-nobody"], AWAY)), "the refusal names the role picked there");
 check(/Withdrew/.test(await press("bwl", "X", "900", ["r-test"])) && !(await everywhere("Blackwing Lair", /Cora Elm/)), "and withdrawing here takes it off");
 check(/\*\*0\/40\*\*/.test(JSON.stringify((await inChannel("444")).lists)), "the upcoming events follow");

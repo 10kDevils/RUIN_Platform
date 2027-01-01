@@ -105,6 +105,11 @@ test("sign-ups show their class's icon, or its name while there isn't one", () =
   assert.equal(fieldNamed(eventMessage({ ...e, icons: { ROGUE: "<:rogue:1>" } }), /Melee/).value, "<:rogue:1> Mel");
 });
 
+test("the timeline's role counts use the bot's icons", () => {
+  const e = { id: "a", title: "MC", kind: "Raid", size: 40, need: [5, 10, 25], at: 1797000000, signups: {} };
+  assert.match(JSON.stringify(timelineMessage([e], "1", "2", { T: "<:tank:1>", M: "<:melee:3>" })), /<:tank:1> 0\/5 {2}❤️‍🩹 0\/10 {2}<:melee:3> 0\/25/u);
+});
+
 test("a full role stays within Discord's 1024 characters", () => {
   const signups = Object.fromEntries(Array.from({ length: 40 }, (_, i) => ["g" + i, { ...s("Somebody Withalongname" + i, "M", i), c: "WARLOCK" }]));
   const v = fieldNamed(eventMessage(ev({ signups, icons: { WARLOCK: "<:warlock:1588636222660542516>" } })), /Melee/).value;
