@@ -14,7 +14,7 @@ const sched = new Map();                // Discord events (guild scheduled event
 let forbidSched = false;
 const threads = new Map();              // id -> { name, parent, archived }
 const goneThreads = new Set();
-const emojis = [{ id: "77", name: "warrior" }];     // one already there, as after an interrupted upload
+const emojis = [{ id: "77", name: "warrior" }, { id: "78", name: "tank" }];     // one already there, as after an interrupted upload
 const shut = new Set();                 // channels the bot may not use
 let forbidThreads = false, forbidFiles = false;
 const fits = (m) => (m?.embeds?.[0]?.description || "").length <= 4096;
@@ -85,6 +85,8 @@ http.createServer((req, res) => {
       emojis.push({ id: String(next++), name: e.name });
       return send(201, emojis[emojis.length - 1]);
     }
+    const de = req.url.match(/^\/applications\/\w+\/emojis\/(\w+)$/);
+    if (de && req.method === "DELETE") { const k = emojis.findIndex((e) => e.id === de[1]); if (k >= 0) emojis.splice(k, 1); return send(204); }
     if (req.url === "/_emojis") return send(200, emojis);
     if (req.url.startsWith("/applications/")) { console.log(req.method, req.url, "commands:", JSON.parse(body).map((c) => c.name).join(",")); return send(200, JSON.parse(body)); }
     if (req.url === "/_removed") return send(200, removed);

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.31
+
+- The Tank, Healer and Melee icons are brightened to match Ranged.
+
 ## 0.1.30
 
 - **Role icons match RUIN Muster.** Event posts, their sign-up buttons and the upcoming events message show the same Tank, Healer, Melee and Ranged icons as the addon. Like the class icons, they belong to the bot.

@@ -4,14 +4,18 @@
 // to add to any of them. Each bot (test, live) uploads its own, once, from the
 // timer; until then, posts show the class's name and plain emoji.
 //
-// Setting 'class_icons': { v, icons: { WARRIOR: "<:warrior:id>", ..., T: "<:tank:id>", ... } }
+// Setting 'class_icons': { v, icons: { WARRIOR: "<:warrior:id>", ..., T: "<:role_tank:id>", ... }, old }
+// (old: ids of retired emoji, deleted on the run after, when no post shows them) }
 
 import { Discord } from "./discord.js";
 import { ICONS, ROLE_ART } from "./iconart.js";
 
-const VERSION = 2;                 // up when the art or the names change
+const VERSION = 3;                 // up when the art or the names change
 
-const NAMES = { T: "tank", H: "healer", M: "melee", R: "ranged" };
+// Discord can't change an emoji's picture, so new art takes a new name and the
+// old one goes in RETIRED.
+const NAMES = { T: "role_tank", H: "role_healer", M: "role_melee", R: "ranged" };
+const RETIRED = ["tank", "healer", "melee"];
 
 async function load(env) {
   const row = await env.DB.prepare("SELECT v FROM settings WHERE k = 'class_icons'").first();
@@ -22,9 +26,16 @@ export const classIcons = async (env) => (await load(env))?.icons || {};
 
 export async function uploadClassIcons(env) {
   const have = await load(env);
-  if (!env.DISCORD_BOT_TOKEN || !env.DISCORD_APP_ID || (have && have.v === VERSION)) return;
+  if (!env.DISCORD_BOT_TOKEN || !env.DISCORD_APP_ID) return;
+  const save = (v) => env.DB.prepare("INSERT OR REPLACE INTO settings (k, v) VALUES ('class_icons', ?)").bind(JSON.stringify(v)).run();
   const discord = new Discord(env, "");
   const path = `/applications/${env.DISCORD_APP_ID}/emojis`;
+  if (have && have.v === VERSION) {
+    if (!have.old || !have.old.length) return;
+    for (const id of have.old) await discord.call("DELETE", `${path}/${id}`);
+    await save({ ...have, old: [] });
+    return;
+  }
   const there = new Map(((await discord.call("GET", path)).items || []).map((e) => [e.name, e.id]));
   const icons = {};
   for (const [cls, png] of Object.entries({ ...ICONS, ...ROLE_ART })) {
@@ -33,5 +44,5 @@ export async function uploadClassIcons(env) {
     if (!id) throw new Error(`no emoji for ${name}`);
     icons[cls] = `<:${name}:${id}>`;
   }
-  await env.DB.prepare("INSERT OR REPLACE INTO settings (k, v) VALUES ('class_icons', ?)").bind(JSON.stringify({ v: VERSION, icons })).run();
+  await save({ v: VERSION, icons, old: RETIRED.map((n) => there.get(n)).filter(Boolean) });
 }
