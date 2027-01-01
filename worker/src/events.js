@@ -76,6 +76,13 @@ export const EVENT_COMMAND = {
   }, {
     type: 1, name: "sync", description: "Paste a Copy for Discord code from RUIN Muster to update the event posts",
   }, {
+    type: 1, name: "mirror", description: "Copy the event posts to this channel, with shared sign-ups (Manage Server)",
+    options: [
+      { type: 3, name: "guild", description: "Only this guild's events (every event if left out)", autocomplete: true, max_length: 48 },
+      { type: 8, name: "role", description: "A role that may sign up in this server, besides the usual one" },
+      { type: 5, name: "stop", description: "Stop copying events to this channel and remove the copies" },
+    ],
+  }, {
     type: 1, name: "help", description: "The list of RUIN Herald's commands",
   }],
 };

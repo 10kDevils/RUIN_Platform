@@ -17,9 +17,10 @@ import { expireReplies } from "./replies.js";
 import { syncScheduled, extrasFor, pendingForGame, markSeen, pendingIds, retireScheduled, deletedIds, pendingDeletes, pruneDeletes } from "./events.js";
 import { POST_LIFE, retirePosts, dropStoppedSeries, waitsForPrevious, sweepReminders } from "./weekly.js";
 import { syncTimeline } from "./timeline.js";
+import { syncMirrors, sweepMirrors, mirrorsOf } from "./mirrors.js";
 import { applyLinkClaims, withDiscord, discordRowsFor, inbox } from "./signups.js";
 
-const VERSION = "0.1.27";
+const VERSION = "0.1.28";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 
@@ -183,12 +184,14 @@ function messageFor(row, ev) {
 }
 
 // The event's post, then its Discord event. What they show (whole names from
-// every roster, Discord sign-ups, picture) is worked out once for both.
+// every roster, Discord sign-ups, picture) is worked out once for both, and
+// returned for the copies in other channels (mirrors.js).
 async function syncOne(env, discord, row) {
   const ev = row.alive ? await shownEvent(env, row) : null;
   const messageId = await syncPost(env, discord, row, ev);
   // the matching Discord event; its problems never hold up the post
   try { await syncScheduled(env, { ...row, message_id: messageId }, ev); } catch (e) { console.error(e); }
+  return { row, ev, messageId };
 }
 
 // Returns the post's message id (null once deleted).
@@ -222,24 +225,40 @@ async function syncPost(env, discord, row, ev) {
   return id;
 }
 
-async function syncDiscord(env, ids) {
+async function syncDiscord(realEnv, ids) {
+  const env = counted(realEnv, CALLS_PER_RUN);
   const discord = new Discord(env);
   if (!discord.ready || !ids.length) return [];
-  const errors = [];
+  const errors = [], shown = [];
   for (const part of chunks(ids, 50)) {
     const rows = (await env.DB.prepare(`SELECT * FROM events WHERE id IN (${part.map(() => "?").join(",")})`).bind(...part).all()).results;
     rows.sort((a, b) => a.at - b.at);       // soonest first, so the channel reads in order
     for (const row of rows) {
-      try { await syncOne(env, discord, row); } catch (e) { errors.push(String(e)); console.error(e); }
+      try { shown.push(await syncOne(env, discord, row)); } catch (e) { errors.push(String(e)); console.error(e); }
     }
   }
   try { await syncTimeline(env, discord); } catch (e) { console.error(e); }      // the timer catches up
+  try { await syncMirrors(env, shown); } catch (e) { console.error(e); }
   return errors;
 }
 
 // Cloudflare's free plan allows a Worker 50 outside calls a run. Event posts
 // go first, roster threads get what's left, and the next run carries on.
 const CALLS_PER_RUN = 45;
+const FOR_ROSTERS = 8;              // of those, kept back from the copies in other channels
+
+// An env whose Discord calls are counted; max is where the copies stop.
+const counted = (env, max) => (env.discordCalls ? env : Object.create(env, { discordCalls: { value: { n: 0, max } } }));
+
+// /event mirror: fill the channel it was used in, or empty it, straight away.
+async function mirrorNow(realEnv, channel) {
+  const env = counted(realEnv, CALLS_PER_RUN);
+  await sweepMirrors(env);
+  const rows = (await env.DB.prepare("SELECT * FROM events WHERE alive = 1 AND message_id IS NOT NULL AND at > ? ORDER BY at").bind(now() - POST_LIFE).all()).results;
+  const shown = [];
+  for (const row of rows) shown.push({ row, ev: await shownEvent(env, row), messageId: row.message_id });
+  await syncMirrors(env, shown, { only: channel, post: true });
+}
 
 // 0.1.21 to 0.1.24 gave each event a thread. Those posts are taken down, to be
 // posted again in full, and their threads emptied of the bot's message and
@@ -265,7 +284,7 @@ async function clearEventThreads(env, discord) {
 }
 
 async function scheduled(realEnv) {
-  const env = Object.create(realEnv, { discordCalls: { value: { n: 0 } } });
+  const env = counted(realEnv, CALLS_PER_RUN - FOR_ROSTERS);
   try { await registerCommands(env); } catch (e) { console.error(e); }
   try { await expireReplies(env); } catch (e) { console.error(e); }
   try { await pruneDeletes(env, KEEP_AFTER); } catch (e) { console.error(e); }
@@ -294,11 +313,14 @@ async function scheduled(realEnv) {
   try { await clearEventThreads(env, discord); } catch (e) { console.error(e); }
   // anything whose message is out of date: earlier failures, weeks moved on
   const live = (await env.DB.prepare("SELECT * FROM events WHERE alive = 1 AND at > ? ORDER BY at").bind(t - KEEP_AFTER - 86400).all()).results;
+  const shown = [];
   for (const row of live) {
     if (env.discordCalls.n >= CALLS_PER_RUN - 5) break;    // the rest on the next run
-    try { await syncOne(env, discord, row); } catch (e) { console.error(e); }
+    try { shown.push(await syncOne(env, discord, row)); } catch (e) { console.error(e); }
   }
   try { await syncTimeline(env, discord, { post: true }); } catch (e) { console.error(e); }
+  // the copies in other channels
+  try { await sweepMirrors(env); await syncMirrors(env, shown, { post: true }); } catch (e) { console.error(e); }
   // roster threads: bring them up to date, drop guilds gone quiet
   try { await syncRosters(env, Math.max(0, Math.min(30, CALLS_PER_RUN - env.discordCalls.n))); } catch (e) { console.error(e); }
   // forget old events entirely after 30 days (their Discord messages stay)
@@ -371,11 +393,13 @@ export default {
         let rosters = Boolean(env.ROSTER_CHANNEL_ID);
         const re = rosters && await env.DB.prepare("SELECT v FROM settings WHERE k = 'roster_error'").first();
         if (re) { try { rosters = JSON.parse(re.v); } catch { /* fine */ } }
-        return json({ ok: true, version: VERSION, herald: env.HERALD || "test", discord: new Discord(env).ready, commands: Boolean(cmd), interactions: Boolean(env.DISCORD_PUBLIC_KEY), rosters, discordEvents });
+        // how many channels get copies of the events, or what's stopping one
+        const all = await mirrorsOf(env), mirrors = all.find((m) => m.error)?.error || all.length;
+        return json({ ok: true, version: VERSION, herald: env.HERALD || "test", discord: new Discord(env).ready, commands: Boolean(cmd), interactions: Boolean(env.DISCORD_PUBLIC_KEY), rosters, mirrors, discordEvents });
       }
       if (path === "/ingest" && req.method === "POST") return await ingest(req, env, ctx);
       if (path === "/discord-signups" && req.method === "GET") return await scribeInbox(req, env);
-      if (path === "/interactions" && req.method === "POST") return await interactions(req, env, ctx, { applySnapshot, syncDiscord, remerge, keepAfter: KEEP_AFTER });
+      if (path === "/interactions" && req.method === "POST") return await interactions(req, env, ctx, { applySnapshot, syncDiscord, remerge, mirrorNow: (channel) => mirrorNow(env, channel), keepAfter: KEEP_AFTER });
       if (path.startsWith("/admin/")) return await admin(req, env, path);
       return json({ error: "not found" }, 404);
     } catch (e) {

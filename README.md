@@ -73,6 +73,7 @@ On the Developer Portal, under **General Information**, set **Interactions Endpo
 | `/event delete` | the event's creator | Delete an event you made (in Discord, or in game as your linked character), after a confirm button |
 | `/event link` | `SIGNUP_ROLE` | Link a Discord account to a WoW character (needed to sign up or make events); in game, `/event link <code>` |
 | `/event sync` | Manage Server, or `SYNC_ROLES` | Paste a Copy for Discord code |
+| `/event mirror` | Manage Server | Copy the event posts to the channel it's used in (1e) |
 | `/event help`, `/herald`, `/muster` | everyone | The list of commands |
 
 `SIGNUP_ROLE`, `EVENT_ROLES`, `SYNC_ROLES` and `DEFAULT_TIMEZONE` are in `worker/wrangler.toml`; role names are matched without regard to case.
@@ -85,7 +86,12 @@ An event's picture is the cover of its Discord event and shows on its post. The 
 ### 1d. Upcoming events
 The events channel also has one message listing every upcoming event, soonest first, each linked to its post. It's edited as things change, and posted again at the bottom within 5 minutes of a new event post. If it's deleted by hand, it comes back the same way.
 
-### 1e. Roster threads
+### 1e. Mirrored channels
+`/event mirror` in a text channel copies the event posts there and keeps them up to date, with an upcoming events message of its own. Options: `guild` (only that guild's events), `role` (a role that may sign up in that server, besides the ones in `SIGNUP_ROLE`), `stop` (end it and remove the copies). Running it again changes the options. Sign-ups belong to the event, so every copy shows and feeds the same list. The bot needs View Channel, Send Messages and Embed Links in the channel; `/health` shows how many channels are mirrored under `"mirrors"`, or what's stopping one.
+
+For another server, invite the bot there first (a private application can only be invited by its owner, who needs Manage Server in it). Anyone with Manage Server there can then mirror events to its channels, so only invite it to servers that may see them. Making, changing, deleting and syncing events only works in the main server (the one with `EVENTS_CHANNEL_ID`). Reminders and Discord events are made for the main channel only.
+
+### 1f. Roster threads
 In the roster channel (`ROSTER_CHANNEL_ID`, an ordinary text channel) each guild has a one-line post, with how many members it has and how many are online, and a thread on it that holds the roster, over as many messages as it takes (Discord fits about 60 to 80 members in one). If a thread or post is deleted by hand, the bot makes it again. Discord hides a thread after 7 quiet days; the bot opens it again at the next roster change. If a guild hasn't been heard from in 14 days, its post is removed and its thread emptied and closed (deleting threads would take Manage Threads, which the bot doesn't ask for). If the bot can't make threads, `/health` says which permissions are missing under `"rosters"`.
 
 ### 2. The Worker
@@ -116,7 +122,7 @@ Everything lives in one Cloudflare account and one Discord application. To hand 
 Muster events (title, type, time, size, description, the rally zone but no coordinates, who signed up with role and class, roster groups and soft reserves) and each guild's roster (name, class, level, last online). Practice events, officer notes, Watch cases, chat and BattleTag hashes never leave the game. The events channel's Discord permissions decide who can see the posts.
 
 ## Development
-`cd worker && npm test` runs the unit tests (merging, codes, rosters, dates and times, command definitions, the two bots' settings). The end-to-end tests run a local Worker against `test/fake-discord.mjs` (`npm run e2e` runs both in Node, no wrangler needed): `test/e2e-interactions.mjs` (paste, buttons, linking, replies) and `test/e2e-events.mjs` (events made in Discord, Discord events, pictures), `test/e2e-weekly.mjs` and `test/e2e-rosters.mjs` (roster threads). `cd scribe && go test ./...` runs the Scribe's tests. For a local run, put `DISCORD_API` (a stand-in such as `node test/fake-discord.mjs`), `DISCORD_BOT_TOKEN`, `ADMIN_SECRET` and `EVENTS_CHANNEL_ID` in `worker/.dev.vars`, then run `npm run db:init:local` and `npm run dev`.
+`cd worker && npm test` runs the unit tests (merging, codes, rosters, dates and times, command definitions, the two bots' settings). The end-to-end tests run a local Worker against `test/fake-discord.mjs` (`npm run e2e` runs both in Node, no wrangler needed): `test/e2e-interactions.mjs` (paste, buttons, linking, replies) and `test/e2e-events.mjs` (events made in Discord, Discord events, pictures), `test/e2e-weekly.mjs` `test/e2e-mirrors.mjs` (mirrored channels) and `test/e2e-rosters.mjs` (roster threads). `cd scribe && go test ./...` runs the Scribe's tests. For a local run, put `DISCORD_API` (a stand-in such as `node test/fake-discord.mjs`), `DISCORD_BOT_TOKEN`, `ADMIN_SECRET` and `EVENTS_CHANNEL_ID` in `worker/.dev.vars`, then run `npm run db:init:local` and `npm run dev`.
 
 ## Coming next
 Discord sign-in for a web dashboard (census, roster, attendance, loot history).

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.28
+
+- **Events can be mirrored to other channels.** `/event mirror`, used in a channel by someone with Manage Server, copies every event post there (or one guild's with `guild`), plus an upcoming events message. It works in this server and in any other the bot is in. Sign-ups are shared: a button on any copy updates them all. `role` lets another role sign up in that server, and `stop` ends it and removes the copies. Up to 10 channels.
+- Reminders and Discord events stay with the main channel. In other servers only signing up, linking and mirroring work: events are made, changed and deleted in the main server.
+
 ## 0.1.27
 
 - **Rosters are a line per member again** (name, class, level, last online), over as many messages in the guild's thread as it takes. The attached file is gone, and Attach Files isn't needed.

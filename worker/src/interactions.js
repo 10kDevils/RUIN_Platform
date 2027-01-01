@@ -6,17 +6,20 @@
 //   /event sync       opens a box to paste RUIN Muster's "Copy for Discord"
 //                     code; RUIN Herald then updates every event post from it.
 //                     Manage Server, or a role in SYNC_ROLES.
+//   /event mirror     copies the event posts to the channel it's used in
+//                     (mirrors.js). Manage Server.
 //   /event help, /herald, /muster   the list of commands.
 // Discord sends each interaction to POST /interactions, signed with the
 // application's Ed25519 key; anything unsigned is refused.
 
 import { trackReply } from "./replies.js";
 import { ROLE } from "./discord.js";
-import { EVENT_COMMAND, createEvent, imageCommand, autocomplete, deleteCommand, confirmDelete } from "./events.js";
+import { EVENT_COMMAND, eventsGuild, createEvent, imageCommand, autocomplete, deleteCommand, confirmDelete } from "./events.js";
+import { mirrorCommand, knownGuilds } from "./mirrors.js";
 import { decodeCode, payloadEvents } from "./code.js";
 import { hasSignupRole, hasRole, issueCode, linkOf, recordSignup, applyLinkClaims } from "./signups.js";
 
-export const COMMANDS_VERSION = "4";
+export const COMMANDS_VERSION = "5";
 export const COMMANDS = [EVENT_COMMAND, {
   name: "herald",
   description: "The list of RUIN Herald's commands",
@@ -38,6 +41,7 @@ export const HELP = [
   "`/event delete` — delete an event you made (here, or in game as your linked character)",
   "`/event link` — link your Discord account to your WoW character (to sign up and make events)",
   "`/event sync` — paste a Copy for Discord code from RUIN Muster (Manage Server or a sync role)",
+  "`/event mirror` — copy the event posts to the channel you use it in, sign-ups shared (Manage Server)",
   "`/event help`, `/herald`, `/muster` — this list",
   "Sign up with the buttons on each event post.",
   "**In game:** `/event link <code>` links your character, `/event discord` copies Muster's events for `/event sync`, `/muster` opens RUIN Muster.",
@@ -163,6 +167,12 @@ export async function interactions(req, env, ctx, deps) {
   if (i.type === 2 && i.data && i.data.name === "event") {
     const sub = (i.data.options || [])[0];
     if (sub && sub.name === "help") return reply({ type: 4, data: { content: HELP, flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
+    // making, changing and deleting the org's events stays in the main server:
+    // in another one, anybody could give themselves a role with the right name
+    if (sub && ["create", "image", "delete", "sync"].includes(sub.name)) {
+      const main = await eventsGuild(env).catch(() => null);
+      if (main && main !== String(i.guild_id)) return reply({ type: 4, data: { content: "❌ Use this in the main RUIN server. Here you can sign up with the buttons on the event posts.", flags: EPHEMERAL } });
+    }
     if (sub && sub.name === "sync") {
       const ok = await maySync(env, i);
       if (!ok.ok) return reply({ type: 4, data: { content: "❌ " + ok.why, flags: EPHEMERAL } });
@@ -189,18 +199,24 @@ export async function interactions(req, env, ctx, deps) {
   }
   if (i.type === 4 && i.data && i.data.name === "event") {           // suggestions while typing
     let choices = [];
-    try { choices = await autocomplete(env, i); } catch (e) { console.error(e); }
+    try {
+      const sub = (i.data.options || [])[0];
+      if (sub && sub.name === "mirror") {
+        const typed = String((sub.options || []).find((o) => o.focused)?.value || "").toLowerCase();
+        choices = (await knownGuilds(env)).filter((g) => g.toLowerCase().includes(typed)).slice(0, 25).map((g) => ({ name: g, value: g }));
+      } else choices = await autocomplete(env, i);
+    } catch (e) { console.error(e); }
     return reply({ type: 8, data: { choices } });
   }
   if (i.type === 2 && i.data && i.data.name === "event") {
     const sub = (i.data.options || [])[0];
-    if (sub && (sub.name === "create" || sub.name === "image")) {
+    if (sub && ["create", "image", "mirror"].includes(sub.name)) {
       // answer within Discord's 3 seconds, then do the work and fill in the reply
-      const topic = sub.name === "create" ? "event-create" : "image:" + String((sub.options || []).find((o) => o.name === "event")?.value || "");
+      const topic = sub.name === "create" ? "event-create" : sub.name === "mirror" ? "mirror" : "image:" + String((sub.options || []).find((o) => o.name === "event")?.value || "");
       ctx.waitUntil(trackReply(env, i, topic).catch((e) => console.error(e)));
       ctx.waitUntil((async () => {
         let msg;
-        try { msg = sub.name === "create" ? await createEvent(env, i, sub, deps) : await imageCommand(env, i, sub, deps); }
+        try { msg = sub.name === "create" ? await createEvent(env, i, sub, deps) : sub.name === "mirror" ? await mirrorCommand(env, i, sub, deps) : await imageCommand(env, i, sub, deps); }
         catch (e) { console.error(e); msg = "❌ Something went wrong on RUIN's server. Try again in a minute."; }
         await editOriginal(env, i.token, msg).catch((e) => console.error(e));
       })());

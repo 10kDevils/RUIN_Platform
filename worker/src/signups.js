@@ -65,7 +65,12 @@ function listNames(names) {
 }
 
 export async function hasSignupRole(env, interaction) {
-  return hasRole(env, interaction, roleNames(env), "sign up");
+  // a role picked with /event mirror in this server counts as well
+  const picked = (await env.DB.prepare("SELECT role_id FROM mirrors WHERE guild_id = ? AND role_id != ''").bind(String(interaction.guild_id)).all()).results.map((r) => r.role_id);
+  const roles = (interaction.member && interaction.member.roles) || [];
+  if (picked.some((r) => roles.includes(r))) return { ok: true };
+  const usual = await hasRole(env, interaction, roleNames(env), "sign up");
+  return usual.ok || !picked.length ? usual : { ok: false, why: `You need the ${[...new Set(picked)].map((r) => `<@&${r}>`).join(" or ")} role to sign up here.` };
 }
 
 // Roles that may create events in Discord and add their images.

@@ -20,4 +20,6 @@ export const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS images ( event_id TEXT PRIMARY KEY, sched_id TEXT NOT NULL, hash TEXT NOT NULL, by_id TEXT NOT NULL, by_name TEXT, t INTEGER NOT NULL )",
   "CREATE TABLE IF NOT EXISTS rolled ( event_id TEXT PRIMARY KEY, created INTEGER NOT NULL, seen_in_game INTEGER NOT NULL DEFAULT 0 )",
   "CREATE TABLE IF NOT EXISTS ddeletes ( event_id TEXT PRIMARY KEY, guid TEXT NOT NULL, name TEXT NOT NULL, by_id TEXT NOT NULL, at INTEGER NOT NULL, t INTEGER NOT NULL )",
+  "CREATE TABLE IF NOT EXISTS mirrors ( channel_id TEXT PRIMARY KEY, guild_id TEXT NOT NULL, only_guild TEXT NOT NULL DEFAULT '', role_id TEXT NOT NULL DEFAULT '', by_id TEXT, t INTEGER NOT NULL, error TEXT, error_t INTEGER NOT NULL DEFAULT 0 )",
+  "CREATE TABLE IF NOT EXISTS mposts ( channel_id TEXT NOT NULL, event_id TEXT NOT NULL, message_id TEXT, hash TEXT, t INTEGER NOT NULL, PRIMARY KEY (channel_id, event_id) )",
 ];

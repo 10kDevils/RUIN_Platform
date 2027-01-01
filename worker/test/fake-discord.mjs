@@ -14,6 +14,7 @@ const sched = new Map();                // Discord events (guild scheduled event
 let forbidSched = false;
 const threads = new Map();              // id -> { name, parent, archived }
 const goneThreads = new Set();
+const shut = new Set();                 // channels the bot may not use
 let forbidThreads = false, forbidFiles = false;
 const fits = (m) => (m?.embeds?.[0]?.description || "").length <= 4096;
 // a 1x1 PNG, served as an "attachment" for picture tests
@@ -38,6 +39,7 @@ http.createServer((req, res) => {
     if (req.url === "/_threads") return send(200, [...threads.entries()].map(([id, t]) => ({ id, ...t })));
     if (req.url === "/_forbid_threads") { forbidThreads = !forbidThreads; return send(200, { forbidThreads }); }
     if (req.url === "/_forbid_files") { forbidFiles = !forbidFiles; return send(200, { forbidFiles }); }
+    if (req.url.startsWith("/_shut/")) { const c = req.url.slice(7); if (!shut.delete(c)) shut.add(c); return send(200, {}); }
     if (req.url.startsWith("/_archive/")) { threads.get(req.url.slice(10)).archived = true; return send(200, {}); }
     if (req.url.startsWith("/_delete_thread/")) { const id = req.url.slice(16); threads.delete(id); goneThreads.add(id); for (const [k, m] of messages) if (m.channel === id) messages.delete(k); return send(200, {}); }
     if (req.url.startsWith("/_delete_message/")) { messages.delete(req.url.slice(17)); return send(200, {}); }
@@ -83,6 +85,7 @@ http.createServer((req, res) => {
     const m = req.url.match(/^\/channels\/(\w+)\/messages(?:\/(\w+))?$/);
     if (!m) return send(404, { message: "Unknown" });
     if (goneThreads.has(m[1])) return send(404, { message: "Unknown Channel", code: 10003 });
+    if (shut.has(m[1])) return send(403, { message: "Missing Access", code: 50001 });
     const msg = body ? JSON.parse(body) : null;
     if (!fits(msg)) return send(400, { message: "Invalid Form Body", code: 50035 });
     if (msg?.attachments && forbidFiles) return send(403, { message: "Missing Permissions", code: 50013 });

@@ -3,6 +3,8 @@
 // change, and drops an event when it starts. When a new event is posted below
 // it, the timer posts it again at the bottom, where the channel opens.
 //
+// A mirrored channel (mirrors.js) has one of its own, in 'timeline:<channel>'.
+//
 // Setting 'timeline': { channel, id, hash, look, old } (old: an earlier copy that
 // still has to be deleted).
 
@@ -87,19 +89,26 @@ const later = (a, b) => BigInt(a) > BigInt(b);        // Discord ids count up wi
 
 // post: whether it may be posted or moved (the timer only, so that two uploads
 // at once can't post it twice); otherwise it's only edited.
-export async function syncTimeline(env, discord, { post = false } = {}) {
-  const row = await env.DB.prepare("SELECT v FROM settings WHERE k = 'timeline'").first();
+export async function syncTimeline(env, discord, { post = false, mirror = null } = {}) {
+  const key = mirror ? `timeline:${mirror.channel_id}` : "timeline";
+  const row = await env.DB.prepare("SELECT v FROM settings WHERE k = ?").bind(key).first();
   let st = null;
   try { st = row && JSON.parse(row.v); } catch { /* start over */ }
   if (!st || st.channel !== discord.channel) st = { channel: discord.channel, id: null, hash: null, old: null };
   const restyle = st.id && st.look !== LOOK;
   if (!post && (!st.id || restyle)) return;
-  const save = () => env.DB.prepare("INSERT OR REPLACE INTO settings (k, v) VALUES ('timeline', ?)").bind(JSON.stringify(st)).run();
+  const save = () => env.DB.prepare("INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)").bind(key, JSON.stringify(st)).run();
 
-  const rows = (await env.DB.prepare("SELECT id, data, at, message_id FROM events WHERE alive = 1 AND at > ? ORDER BY at, id").bind(now()).all()).results;
+  let rows = (await env.DB.prepare("SELECT id, data, at, message_id FROM events WHERE alive = 1 AND at > ? ORDER BY at, id").bind(now()).all()).results;
+  if (mirror) {
+    // a mirror lists its own copies
+    const ids = new Map((await env.DB.prepare("SELECT event_id, message_id FROM mposts WHERE channel_id = ?").bind(mirror.channel_id).all()).results.map((p) => [p.event_id, p.message_id]));
+    const only = mirror.only_guild.toLowerCase();
+    rows = rows.filter((r) => !only || String(JSON.parse(r.data).gu || "").toLowerCase() === only).map((r) => ({ ...r, message_id: ids.get(r.id) || null }));
+  }
   const dsign = (await env.DB.prepare("SELECT d.* FROM dsignups d JOIN events e ON e.id = d.event_id WHERE e.alive = 1 AND e.at > ?").bind(now()).all()).results;
   const events = rows.map((r) => ({ ...withDiscord(JSON.parse(r.data), dsign.filter((d) => d.event_id === r.id)), at: r.at, message_id: r.message_id }));
-  const msg = timelineMessage(events, await eventsGuild(env), discord.channel);
+  const msg = timelineMessage(events, mirror ? mirror.guild_id : await eventsGuild(env), discord.channel);
   const hash = JSON.stringify(msg);
 
   const buried = restyle || (st.id && rows.some((r) => r.message_id && later(r.message_id, st.id)));
@@ -114,6 +123,7 @@ export async function syncTimeline(env, discord, { post = false } = {}) {
   if (!post) return;
   if (!st.id || buried) {
     const id = (await discord.post(msg)).id;
+    if (!id) throw new Error("The channel no longer exists.");
     st = { channel: discord.channel, id, hash, look: LOOK, old: st.id || st.old };
     await save();
   }

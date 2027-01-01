@@ -25,7 +25,7 @@ const replies = async () => (await (await fetch(fake + "/_replies")).json());
 
 check((await send({ type: 1 })).json?.type === 1, "answers Discord's PING (endpoint check)");
 check((await send({ type: 1 }, { sign: false })).status === 401, "refuses unsigned requests");
-const cmd = await send({ type: 2, guild_id: "1", member, data: { name: "event", options: [{ type: 1, name: "sync" }] } });
+const cmd = await send({ type: 2, guild_id: "680969721348227075", member, data: { name: "event", options: [{ type: 1, name: "sync" }] } });
 check(cmd.json?.type === 9 && cmd.json.data.components.length === 5, "/event sync opens a box with five paste fields (Manage Server)");
 const noSync = await send({ type: 2, guild_id: "680969721348227075", member: { user: { id: "61" }, roles: ["r-test"], permissions: "0" }, data: { name: "event", options: [{ type: 1, name: "sync" }] } });
 check(noSync.json?.type === 4 && /Only members with the Officer role, or Manage Server, can sync/.test(noSync.json.data.content || ""), "without Manage Server or a sync role: refused");

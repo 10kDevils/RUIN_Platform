@@ -29,7 +29,7 @@ test("every command meets Discord's rules", () => {
     checkOptions(c.options, "/" + c.name);
   }
   assert.deepEqual(COMMANDS.map((c) => c.name), ["event", "herald", "muster"]);
-  assert.deepEqual(COMMANDS.find((c) => c.name === "event").options.map((o) => o.name), ["create", "image", "delete", "link", "sync", "help"], "everything is under /event");
+  assert.deepEqual(COMMANDS.find((c) => c.name === "event").options.map((o) => o.name), ["create", "image", "delete", "link", "sync", "mirror", "help"], "everything is under /event");
   for (const c of COMMANDS) assert.equal(c.default_member_permissions, undefined, `/${c.name} is open to all; the bot checks roles and permissions`);
   assert.equal(COMMANDS.find((c) => c.name === "event").default_member_permissions, undefined, "/event is open to all; roles are checked by the bot");
 });

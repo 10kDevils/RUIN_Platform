@@ -154,3 +154,10 @@ CREATE TABLE IF NOT EXISTS ddeletes (
   at          INTEGER NOT NULL,          -- the event's start
   t           INTEGER NOT NULL
 );
+
+-- Channels that get copies of the event posts (mirrors.js): which guild's
+-- events ('' = all) and an extra role that may sign up there
+CREATE TABLE IF NOT EXISTS mirrors ( channel_id TEXT PRIMARY KEY, guild_id TEXT NOT NULL, only_guild TEXT NOT NULL DEFAULT '', role_id TEXT NOT NULL DEFAULT '', by_id TEXT, t INTEGER NOT NULL, error TEXT, error_t INTEGER NOT NULL DEFAULT 0 );
+
+-- Each copy: no message_id while a run is posting it
+CREATE TABLE IF NOT EXISTS mposts ( channel_id TEXT NOT NULL, event_id TEXT NOT NULL, message_id TEXT, hash TEXT, t INTEGER NOT NULL, PRIMARY KEY (channel_id, event_id) );
