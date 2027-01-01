@@ -164,3 +164,7 @@ CREATE TABLE IF NOT EXISTS mposts ( channel_id TEXT NOT NULL, event_id TEXT NOT 
 
 -- Channels that get only the upcoming events message, every few hours (feeds.js)
 CREATE TABLE IF NOT EXISTS feeds ( channel_id TEXT PRIMARY KEY, guild_id TEXT NOT NULL, only_guild TEXT NOT NULL DEFAULT '', hours INTEGER NOT NULL, next_t INTEGER NOT NULL, by_id TEXT, t INTEGER NOT NULL, error TEXT, error_t INTEGER NOT NULL DEFAULT 0 );
+
+-- Who's Interested in the Discord events, and when that signed them up (interest.js)
+CREATE TABLE IF NOT EXISTS interest ( event_id TEXT NOT NULL, discord_id TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (event_id, discord_id) );
+CREATE TABLE IF NOT EXISTS interest_checks ( event_id TEXT PRIMARY KEY, sched_id TEXT NOT NULL, n INTEGER NOT NULL, t INTEGER NOT NULL );

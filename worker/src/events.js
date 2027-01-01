@@ -411,7 +411,7 @@ function scheduledBody(ev, row, guild) {
   if (ev.desc) lines.push(ev.desc, "");
   lines.push([ev.kind, ev.size ? `${ev.size}-player` : "open size"].join(" · ") + ` · posted by ${String(ev.byFull || ev.by || "?").split("-")[0]}${ev.gu ? ` <${ev.gu}>` : ""}`);
   if (row.message_id && row.channel) lines.push(`Sign up: https://discord.com/channels/${guild}/${row.channel}/${row.message_id}`);
-  lines.push("Or in game: /muster");
+  lines.push("Or in game: /muster", "Linked your character? Interested signs it up in the role it last signed up in.");
   return {
     name: String(ev.title || "Event").slice(0, 100),
     privacy_level: 2,

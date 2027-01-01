@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.37
+
+- **Interested signs you up.** Clicking Interested on a Discord event signs up the member's linked character, in the role it last signed up in (in Discord or in game), within about 5 minutes. Taking Interested back withdraws it, unless the sign-up was made or changed by hand. It needs a linked character, the sign-up role and an earlier sign-up; until then nothing happens. The Discord events say so.
+
 ## 0.1.36
 
 - **Add a picture from the post.** Event posts without a picture have an Add a picture button, which opens the upload window for the event's creator (or members with Manage Events) and tells anyone else why not. It goes once there's a picture; `/event image` changes or removes it. Copies in other servers don't have it.

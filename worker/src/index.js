@@ -16,13 +16,14 @@ import { applyRosters, syncRosters, fullNames } from "./rosters.js";
 import { expireReplies } from "./replies.js";
 import { syncScheduled, extrasFor, pendingForGame, markSeen, pendingIds, retireScheduled, deletedIds, pendingDeletes, pruneDeletes } from "./events.js";
 import { POST_LIFE, retirePosts, dropStoppedSeries, waitsForPrevious, sweepReminders } from "./weekly.js";
+import { syncInterest } from "./interest.js";
 import { syncTimeline } from "./timeline.js";
 import { syncFeeds, feedsOf } from "./feeds.js";
 import { syncMirrors, sweepMirrors, mirrorsOf } from "./mirrors.js";
 import { classIcons, uploadClassIcons } from "./classicons.js";
 import { applyLinkClaims, withDiscord, discordRowsFor, inbox } from "./signups.js";
 
-const VERSION = "0.1.36";
+const VERSION = "0.1.37";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 
@@ -322,6 +323,8 @@ async function scheduled(realEnv) {
     await retireScheduled(env);
   } catch (e) { console.error(e); }
   try { await clearEventThreads(env, discord); } catch (e) { console.error(e); }
+  // who clicked Interested since; the posts below then show them
+  try { await syncInterest(env); } catch (e) { console.error(e); }
   // anything whose message is out of date: earlier failures, weeks moved on
   const live = (await env.DB.prepare("SELECT * FROM events WHERE alive = 1 AND at > ? ORDER BY at").bind(t - KEEP_AFTER - 86400).all()).results;
   const shown = [];
@@ -344,6 +347,8 @@ async function scheduled(realEnv) {
     env.DB.prepare("DELETE FROM reminders WHERE event_id IN (SELECT id FROM events WHERE at < ?)").bind(cutoff),
     env.DB.prepare("DELETE FROM devents WHERE event_id IN (SELECT id FROM events WHERE at < ?)").bind(cutoff),
     env.DB.prepare("DELETE FROM sched WHERE event_id IN (SELECT id FROM events WHERE at < ?)").bind(cutoff),
+    env.DB.prepare("DELETE FROM interest WHERE event_id IN (SELECT id FROM events WHERE at < ?)").bind(cutoff),
+    env.DB.prepare("DELETE FROM interest_checks WHERE event_id IN (SELECT id FROM events WHERE at < ?)").bind(cutoff),
     env.DB.prepare("DELETE FROM images WHERE event_id IN (SELECT id FROM events WHERE at < ?)").bind(cutoff),
     env.DB.prepare("DELETE FROM rolled WHERE event_id IN (SELECT id FROM events WHERE at < ?)").bind(cutoff),
     env.DB.prepare("DELETE FROM events WHERE at < ?").bind(cutoff),

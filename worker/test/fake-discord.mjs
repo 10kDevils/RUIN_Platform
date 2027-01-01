@@ -65,7 +65,10 @@ http.createServer((req, res) => {
     if (ch && goneThreads.has(ch[1])) return send(404, { message: "Unknown Channel", code: 10003 });
     if (ch && req.method === "PATCH") { Object.assign(threads.get(ch[1]), JSON.parse(body)); console.log("PATCH thread", body); return send(200, { id: ch[1] }); }
     if (ch && req.method === "GET") return send(200, { id: ch[1], guild_id: "680969721348227075" });
-    if (req.url.startsWith("/_interested/")) { const [, , ev, u] = req.url.split("/"); sched.get(ev).users = [u]; return send(200, {}); }
+    if (req.url.startsWith("/_interested/")) { const [, , ev, u] = req.url.split("/"); sched.get(ev).users = u.split(",").filter(Boolean); return send(200, {}); }
+    if (/^\/guilds\/\w+\/scheduled-events\?with_user_count=true$/.test(req.url)) return send(200, [...sched.values()].map((e) => ({ ...e, user_count: (e.users || []).length })));
+    const all = req.url.match(/^\/guilds\/\w+\/scheduled-events\/(\w+)\/users\?limit=100&with_member=true&after=(\d+)$/);
+    if (all) return send(200, (sched.get(all[1])?.users || []).filter((u) => BigInt(u) > BigInt(all[2])).sort((a, b) => a - b).slice(0, 100).map((u) => ({ user: { id: u }, member: { roles: u === "703" ? [] : ["r-test"] } })));
     const eu = req.url.match(/^\/guilds\/\w+\/scheduled-events\/(\w+)\/users\?limit=1&after=(\d+)$/);
     if (eu) return send(200, (sched.get(eu[1])?.users || []).filter((u) => BigInt(u) > BigInt(eu[2])).slice(0, 1).map((u) => ({ guild_scheduled_event_id: eu[1], user: { id: u } })));
     const se = req.url.match(/^\/guilds\/(\w+)\/scheduled-events(?:\/(\w+))?$/);

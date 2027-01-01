@@ -288,5 +288,44 @@ console.log("The timeline of upcoming events");
   check((await lists()).length === 1, "deleted by hand, it comes back");
 }
 
+console.log("Interested signs up");
+{
+  const sql = async (q, ...args) => (await fetch(worker + "/__sql", { method: "POST", body: JSON.stringify({ sql: q, args }) })).json();
+  const tick = async () => { await fetch(worker + "/__scheduled"); await wait(300); };
+  const at = nowS() + 86400, t = nowS() - 500;
+  // 701 signed up in Discord before, 702 only in game, 703 lacks the role, 704 never signed up, 705 isn't linked
+  for (const [id, n] of [["701", "Ana"], ["702", "Ben"], ["703", "Cy"], ["704", "Dot"]]) await sql("INSERT INTO links (discord_id, name, guid, class, guild, t) VALUES (?, ?, ?, 'MAGE', 'RUINOUS', 1)", id, n, "Player-7-" + id);
+  for (const id of ["701", "703"]) await sql("INSERT INTO dsignups (event_id, discord_id, guid, name, role, t) VALUES ('old', ?, ?, 'x', 'H', ?)", id, "Player-7-" + id, t);
+  const game = (id, title, signups = {}) => ({ id, title, kind: "Raid", at, t, by: "Zed", bg: "Player-9-Z", gu: "RUINOUS", signups });
+  const list = [game("int1", "Interest One"), game("int2", "Interest Two", { "Player-7-702": { n: "Ben", c: "MAGE", role: "R", t } })];
+  await up({ events: list });
+  await wait(1000); await tick();
+  const ev = async () => (await scheduled()).find((x) => x.name === "Interest One");
+  const set = async (ids) => { await fetch(`${fake}/_interested/${(await ev()).id}/${ids}`); await tick(); };
+  const names = async () => { const f = postOf(await messages(), "Interest One").embeds[0].fields; return f.filter((x) => x.value.trim() && !/^(—|\u200b)$/.test(x.value)).map((x) => x.name.split(" ").at(-2) + ":" + x.value.match(/Ana|Ben|Cy|Dot/g)).join(" "); };
+  check(/Interested signs it up/.test((await ev()).description), "the Discord event says so");
+  await set("701,702,703,704,705");
+  check((await names()) === "Healer:Ana Ranged:Ben", "in the role they last signed up in, in Discord or in game; nobody without a link, the role or an earlier sign-up");
+  await sql("UPDATE dsignups SET t = t - 600 WHERE event_id = 'int1'"); await sql("UPDATE interest SET t = t - 600 WHERE t > 0"); await sql("UPDATE interest_checks SET t = t - 500");
+  await sql("INSERT INTO dsignups (event_id, discord_id, guid, name, role, t) VALUES ('old', '704', 'Player-7-704', 'Dot', 'T', 5)");
+  for (let n = 0; n < 15 && !/Dot/.test(await names()); n++) await tick();
+  check(/Tank:Dot/.test(await names()), "later on too, once they have signed up somewhere");
+  await set("702,703,704,705");
+  check(!/Ana/.test(await names()) && /Ben/.test(await names()), "taking Interested back withdraws");
+  await sql("UPDATE dsignups SET t = t - 600 WHERE event_id = 'int1'"); await sql("UPDATE interest SET t = t - 600 WHERE t > 0");
+  await set("701,702,703,704,705");
+  check(/Healer:Ana/.test(await names()), "and clicking it again signs up again");
+  const by = (id, role) => send({ type: 3, token: tok(), guild_id: G, member: member(id, ["r-test"]), data: { custom_id: `su:int1:${role}` } });
+  await by("702", "X"); await by("701", "T"); await wait(800); await tick(); await tick();
+  check(!/Ben/.test(await names()) && /Tank:Ana|Tank:Dot,Ana|Tank:Ana,Dot/.test(await names()), "withdrawing or changing role by hand stays as it is while Interested");
+  await sql("UPDATE interest SET t = t - 5 WHERE discord_id = '701'");
+  await set("702,703,704,705");
+  check(/Ana/.test(await names()), "and a sign-up changed by hand stays when Interested is taken back");
+  const gone = await ev();
+  await fetch(`${fake}/guilds/${G}/scheduled-events/${gone.id}`, { method: "DELETE" });
+  await sql("UPDATE sched SET hash = 'x' WHERE event_id = 'int1'"); await tick(); await tick();
+  check((await ev()).id !== gone.id && /Dot/.test(await names()), "a Discord event made again withdraws nobody");
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

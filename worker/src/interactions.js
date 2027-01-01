@@ -48,7 +48,7 @@ export const HELP = [
   "`/event mirror` — copy the event posts to the channel you use it in, sign-ups shared (Manage Server)",
   "`/event upcoming` — post just the upcoming events in the channel you use it in, every 6 hours or as you choose (Manage Server)",
   "`/event help`, `/herald`, `/muster` — this list",
-  "Sign up with the buttons on each event post, or with Sign up on the upcoming events message.",
+  "Sign up with the buttons on each event post, or with Sign up on the upcoming events message. Interested on the Discord event works too, in the role you last signed up in.",
   "**In game:** `/event link <code>` links your character, `/event discord` copies Muster's events for `/event sync`, `/muster` opens RUIN Muster.",
 ].join("\n");
 
