@@ -51,6 +51,7 @@ crons = ["*/5 * * * *"]
 [[env.live.d1_databases]]
 binding = "DB"
 database_name = "ruin-platform-live"
+database_id = "1786b2f4-6bfc-4ded-8736-42a5427f9251"
 
 [env.live.vars]
 HERALD = "live"
