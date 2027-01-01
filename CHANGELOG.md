@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.25
+
+- **Events are back to one full post each in the channel**, with the sign-up buttons, and no threads. Posts that had a thread are posted again within 5 minutes, and the old threads are emptied and closed. Rosters keep their threads.
+
 ## 0.1.24
 
 - Small guilds' rosters no longer ask Discord for anything that needs Attach Files. `/health` shows which request Discord refused when rosters are held up.

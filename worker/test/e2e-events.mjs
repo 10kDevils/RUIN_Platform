@@ -41,7 +41,7 @@ async function event(sub, options, m, resolved) {
 const o = (name, value) => ({ name, value });
 const messages = async () => (await (await fetch(fake + "/_messages")).json());
 const scheduled = async () => (await (await fetch(fake + "/_sched")).json());
-const postOf = (msgs, title) => msgs.find((m) => m.channel !== "111" && m.components?.length && msgs.some((p) => p.id === m.channel && p.content?.startsWith(`**${title}**\n`)));
+const postOf = (msgs, title) => msgs.find((m) => m.embeds && m.embeds[0].title === title);
 
 const admin = { Authorization: "Bearer adminsecret", "Content-Type": "application/json" };
 const sc = await (await fetch(worker + "/admin/scribes", { method: "POST", headers: admin, body: JSON.stringify({ name: "Officer PC" }) })).json();
@@ -81,7 +81,7 @@ check(/^https:\/\/cdn\.discordapp\.com\/guild-events\/s\d+\/h[0-9a-f]+\.png/.tes
 check(post?.components?.[0]?.components?.length === 5, "with sign-up buttons");
 let se = (await scheduled()).find((x) => x.name === "Molten Core");
 check(se && se.scheduled_start_time === new Date(want * 1000).toISOString() && se.scheduled_end_time === new Date((want + 3 * 3600) * 1000).toISOString(), "a matching Discord event, 3 hours for a raid");
-check(se && se.image && se.entity_type === 3 && /Bring fire resist/.test(se.description) && se.description.includes(`https://discord.com/channels/${G}/111/${post?.channel}`), "with the picture, the note and a link to the post");
+check(se && se.image && se.entity_type === 3 && /Bring fire resist/.test(se.description) && se.description.includes(`https://discord.com/channels/${G}/111/${post?.id}`), "with the picture, the note and a link to the post");
 r = await event("create", [o("title", "Onyxia"), o("date", "tomorrow"), o("time", "9pm")], kaelen);
 check(/US Eastern/.test(r), "the time zone is remembered");
 
@@ -192,6 +192,25 @@ box2 = await inbox();
 check(!box2.ev?.some((e) => e.id === naxId), "the Scribe no longer offers it to the game");
 await fetch(worker + "/__scheduled?cron=*/5+*+*+*+*");
 check((await inbox()).del?.some((d) => d.e === "game3"), "the deletion stays for the game until the event would have ended");
+
+console.log("Posts that had a thread (0.1.21 to 0.1.24)");
+{
+  const sql = (q, ...args) => fetch(worker + "/__sql", { method: "POST", body: JSON.stringify({ sql: q, args }) }).then((r) => r.json());
+  const send = (path, body) => fetch(fake + path, { method: "POST", body: JSON.stringify(body) }).then((r) => r.json());
+  const ev = { id: "thr1", title: "Had A Thread", kind: "Raid", at: Math.floor(Date.now() / 1000) + 86400, by: "Alice", gu: "RUINOUS", t: 1, signups: {} };
+  const post = await send("/channels/111/messages", { content: "**Had A Thread**" });
+  await send(`/channels/111/messages/${post.id}/threads`, { name: "Had A Thread" });
+  const page = await send(`/channels/${post.id}/messages`, { content: "details" });
+  await send(`/channels/${post.id}/messages`, { content: "someone's chat" });
+  await sql("CREATE TABLE ethreads ( thread_id TEXT PRIMARY KEY, page_id TEXT, page_hash TEXT, name TEXT, note TEXT, closing INTEGER NOT NULL DEFAULT 0 )");
+  await sql("INSERT INTO ethreads (thread_id, page_id) VALUES (?, ?)", post.id, page.id);
+  await sql("INSERT INTO events (id, at, data, alive, updated, message_id, posted_hash) VALUES ('thr1', ?, ?, 1, 1, ?, 'x')", ev.at, JSON.stringify(ev), post.id);
+  await fetch(worker + "/__scheduled");
+  const all = await messages(), mine = all.filter((m) => m.embeds?.[0]?.title === "Had A Thread");
+  check(mine.length === 1 && mine[0].channel === "111" && mine[0].components[0].components.length === 5 && !all.some((m) => m.id === post.id), "the event is posted again in full, once");
+  const inside = all.filter((m) => m.channel === post.id);
+  check(inside.length === 1 && inside[0].content === "someone's chat" && (await (await fetch(fake + "/_threads")).json())[0].archived, "the thread is closed and keeps only what people wrote");
+}
 
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

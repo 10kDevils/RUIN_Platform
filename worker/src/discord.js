@@ -25,35 +25,6 @@ const short = (n) => plain(String(n || "?").split("-")[0]);
 // a sign-up's name: the whole name from the guild roster when known
 const who = (s) => short(s.fn || s.n);
 
-const signupButtons = (ev) => [{ type: 1, components: [
-  { type: 2, style: 2, label: "Tank", emoji: { name: ROLE_ICON.T }, custom_id: `su:${ev.id}:T` },
-  { type: 2, style: 2, label: "Healer", emoji: { name: ROLE_ICON.H }, custom_id: `su:${ev.id}:H` },
-  { type: 2, style: 2, label: "Melee", emoji: { name: ROLE_ICON.M }, custom_id: `su:${ev.id}:M` },
-  { type: 2, style: 2, label: "Ranged", emoji: { name: ROLE_ICON.R }, custom_id: `su:${ev.id}:R` },
-  { type: 2, style: 4, label: "Withdraw", custom_id: `su:${ev.id}:X` },
-] }];
-
-// The line in the events channel: what, when and how many. Everything else,
-// the sign-up buttons included, is in its thread (eventPage), and neither
-// repeats the other: Discord shows this line again at the top of the thread.
-export function eventPost(ev) {
-  const n = Object.keys(ev.signups || {}).length;
-  return {
-    content: `**${plain(ev.title)}**\n<t:${ev.at}:F> · <t:${ev.at}:R> · ${ev.size ? `${n}/${ev.size}` : n} signed up`,
-    embeds: [],
-    components: [],
-    allowed_mentions: { parse: [] },
-  };
-}
-
-// The event's details in its thread: all but the name and time.
-export function eventPage(ev) {
-  const full = eventMessage(ev);
-  const { title, ...embed } = full.embeds[0];
-  return { ...full, content: "Sign up with the buttons below.", embeds: [{ ...embed, description: embed.description.split("\n").slice(1).join("\n") }] };
-}
-
-// The event in full, for a post that can't have a thread.
 export function eventMessage(ev, { ended = false } = {}) {
   const signups = Object.values(ev.signups || {});
   const have = { T: 0, H: 0, M: 0, R: 0, D: 0 };
@@ -116,7 +87,13 @@ export function eventMessage(ev, { ended = false } = {}) {
       ...(ev.image && ev.image.url ? { image: { url: ev.image.url } } : {}),
       footer: { text: `Posted by ${short(ev.byFull || ev.by)}${ev.gu ? ` <${ev.gu}>` : ""} · sign up below or in game: /muster${signups.some((x) => x.via === "discord") ? " · 💬 signed up in Discord" : ""}` },
     }],
-    components: ended ? [] : signupButtons(ev),
+    components: ended ? [] : [{ type: 1, components: [
+      { type: 2, style: 2, label: "Tank", emoji: { name: "🛡️" }, custom_id: `su:${ev.id}:T` },
+      { type: 2, style: 2, label: "Healer", emoji: { name: ROLE_ICON.H }, custom_id: `su:${ev.id}:H` },
+      { type: 2, style: 2, label: "Melee", emoji: { name: ROLE_ICON.M }, custom_id: `su:${ev.id}:M` },
+      { type: 2, style: 2, label: "Ranged", emoji: { name: ROLE_ICON.R }, custom_id: `su:${ev.id}:R` },
+      { type: 2, style: 4, label: "Withdraw", custom_id: `su:${ev.id}:X` },
+    ] }],
     allowed_mentions: { parse: [] },
   };
 }

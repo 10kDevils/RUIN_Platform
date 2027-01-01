@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # Runs the end-to-end tests against a Worker in Node (test/local-worker.mjs)
 # and the stand-in Discord (test/fake-discord.mjs). No wrangler needed.
-#   sh test/e2e.sh            every suite (interactions, events, weekly, rosters, threads)
+#   sh test/e2e.sh            every suite (interactions, events, weekly, rosters)
 #   sh test/e2e.sh events     just test/e2e-events.mjs
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
@@ -13,7 +13,7 @@ fs.writeFileSync(process.argv[1] + "/pub.hex", publicKey.export({ type: "spki", 
 ' "$tmp"
 # the suites run side by side, each with its own Worker and Discord
 base=$((18000 + $$ % 800 * 10)); n=0; pids=""
-for suite in ${1:-interactions events weekly rosters threads}; do
+for suite in ${1:-interactions events weekly rosters}; do
   dport=$((base + n * 2)); wport=$((dport + 1)); n=$((n + 1))
   (
     node test/fake-discord.mjs $dport > "$tmp/$suite.discord.log" 2>&1 &
