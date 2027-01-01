@@ -1,6 +1,6 @@
 # RUIN Platform
 
-Takes RUIN data out of the game, for org members only. It does two things: **RUIN Muster events show up in Discord**, and **every guild's roster** (name, class, level, last online) is kept up to date in a roster channel. Each event gets its own post with the time in every reader's local time, role counts against what's needed, who signed up, the roster and soft reserves. The post updates as people sign up in game. A reminder goes out 15 minutes before the start. Two hours after the start the post and its reminder come down; a weekly event's post instead changes to next week's event (with fresh sign-ups), so each series has one post. If nobody who can manage the series has been in game since it started, RUIN Herald posts next week itself, with the id RUIN Muster would give it. Deleting an event in game deletes its post. Every event also gets a matching **Discord event** in the server's Events list.
+Takes RUIN data out of the game, for org members only. It does two things: **RUIN Muster events show up in Discord**, and **every guild's roster** (name, class, level, last online) is kept up to date in a roster channel, with a thread for each guild. Each event gets its own post with the time in every reader's local time, role counts against what's needed, who signed up, the roster and soft reserves. The post updates as people sign up in game. A reminder goes out 15 minutes before the start. Two hours after the start the post and its reminder come down; a weekly event's post instead changes to next week's event (with fresh sign-ups), so each series has one post. If nobody who can manage the series has been in game since it started, RUIN Herald posts next week itself, with the id RUIN Muster would give it. Deleting an event in game deletes its post. Every event also gets a matching **Discord event** in the server's Events list.
 
 Members can also work from Discord: sign up with the buttons on a post, **make events** with `/event create`, give an event a picture with `/event image`, and **delete** one they made with `/event delete`. Every command starts with `/event`; `/herald` or `/muster` lists them. Events made in Discord reach RUIN Muster in game through an officer's Scribe, so the whole org sees them in both places.
 
@@ -51,7 +51,7 @@ To undo a bad release, use **Deployments → Rollback** on the live Worker in Cl
 4. **Invite and address:** invite the new application with the link in step 1 of the setup below, using its own ID, and set its Interactions Endpoint URL to `https://ruin-platform-live.<you>.workers.dev/interactions`.
 5. **Scribes:** make each officer a token on the live Worker. An officer already running a Scribe runs `ruin-scribe setup <live address> <live token>`. To keep the test bot fed as well, one of them also runs `ruin-scribe test-server <test address> <test token>`.
 
-The first upload posts every upcoming event and every guild's roster. Members link their characters again with `/event link`, since links are kept per bot.
+The first upload posts every upcoming event and, over the next few 5-minute runs, a roster thread for every guild. Members link their characters again with `/event link`, since links are kept per bot.
 
 ## Setting it up (once, about 20 minutes)
 
@@ -59,8 +59,8 @@ The first upload posts every upcoming event and every guild's roster. Members li
 1. Go to <https://discord.com/developers/applications> → **New Application** → name it *RUIN*.
 2. **Bot** → **Reset Token** → copy the token and keep it private.
 3. Invite the bot with this link, putting your application ID (on **General Information**) in place of `APP_ID`:
-   `https://discord.com/oauth2/authorize?client_id=APP_ID&scope=bot&permissions=17600776064000`
-   That grants View Channel, Send Messages, Embed Links, Read Message History, Create Events and Manage Events, nothing else. (A bot already in the server can get the last two from its role: Server Settings → Roles → RUIN Herald.)
+   `https://discord.com/oauth2/authorize?client_id=APP_ID&scope=bot&permissions=17910013709312`
+   That grants View Channel, Send Messages, Embed Links, Read Message History, Create Public Threads, Send Messages in Threads, Create Events and Manage Events, nothing else. (A bot already in the server can get any it lacks from its role: Server Settings → Roles → RUIN Herald.)
 4. Make an `#events` channel that only org members can see. Turn on Developer Mode (User Settings → Advanced), then right-click the channel → **Copy Channel ID**.
 
 ### 1b. Slash commands
@@ -81,6 +81,9 @@ On the Developer Portal, under **General Information**, set **Interactions Endpo
 An event made with `/event create` is posted in RUIN Muster by the member's linked character, so in game it's theirs like any event they post: they (or an officer) can edit or delete it there, and they can delete it from Discord with `/event delete`. A deletion reaches the game through an officer's Scribe, whose Muster deletes the event for the org if the member's linked character posted it. It reaches the game the way Discord sign-ups do: an officer's Scribe writes it into Muster's `DiscordInbox.lua`, and that officer's Muster adds it and shares it with the org at their next login or reload. Until then the post says it hasn't reached the game, and an upload without it isn't taken as a deletion. Each member can have up to 10 upcoming events made in Discord.
 
 An event's picture is the cover of its Discord event and shows on its post. The post names who made the event in Discord and who added the picture. If the bot lacks Create Events or Manage Events, events are still made and posted; `/health` shows `"discordEvents"` with what's missing, and the Discord events appear within 5 minutes of the permission being given.
+
+### 1d. Roster threads
+In the roster channel (`ROSTER_CHANNEL_ID`, an ordinary text channel) each guild has one short post, with how many members it has and how many are online, and a thread on it that holds the roster. If a thread or post is deleted by hand, the bot makes it again. Discord hides a thread after 7 quiet days; the bot opens it again at the next roster change. If a guild hasn't been heard from in 14 days, its post is removed and its thread emptied and closed (deleting threads would take Manage Threads, which the bot doesn't ask for). If the bot can't make threads, `/health` says which permissions are missing under `"rosters"`.
 
 ### 2. The Worker
 The database (`ruin-platform`) already exists, and its ID is in `worker/wrangler.toml`. The Worker creates its own tables the first time it runs.
@@ -110,7 +113,7 @@ Everything lives in one Cloudflare account and one Discord application. To hand 
 Muster events (title, type, time, size, description, the rally zone but no coordinates, who signed up with role and class, roster groups and soft reserves) and each guild's roster (name, class, level, last online). Practice events, officer notes, Watch cases, chat and BattleTag hashes never leave the game. The events channel's Discord permissions decide who can see the posts.
 
 ## Development
-`cd worker && npm test` runs the unit tests (merging, codes, rosters, dates and times, command definitions, the two bots' settings). The end-to-end tests run a local Worker against `test/fake-discord.mjs` (`npm run e2e` runs both in Node, no wrangler needed): `test/e2e-interactions.mjs` (paste, buttons, linking, replies) and `test/e2e-events.mjs` (events made in Discord, Discord events, pictures). `cd scribe && go test ./...` runs the Scribe's tests. For a local run, put `DISCORD_API` (a stand-in such as `node test/fake-discord.mjs`), `DISCORD_BOT_TOKEN`, `ADMIN_SECRET` and `EVENTS_CHANNEL_ID` in `worker/.dev.vars`, then run `npm run db:init:local` and `npm run dev`.
+`cd worker && npm test` runs the unit tests (merging, codes, rosters, dates and times, command definitions, the two bots' settings). The end-to-end tests run a local Worker against `test/fake-discord.mjs` (`npm run e2e` runs both in Node, no wrangler needed): `test/e2e-interactions.mjs` (paste, buttons, linking, replies) and `test/e2e-events.mjs` (events made in Discord, Discord events, pictures), `test/e2e-weekly.mjs` and `test/e2e-rosters.mjs` (roster threads). `cd scribe && go test ./...` runs the Scribe's tests. For a local run, put `DISCORD_API` (a stand-in such as `node test/fake-discord.mjs`), `DISCORD_BOT_TOKEN`, `ADMIN_SECRET` and `EVENTS_CHANNEL_ID` in `worker/.dev.vars`, then run `npm run db:init:local` and `npm run dev`.
 
 ## Coming next
 Discord sign-in for a web dashboard (census, roster, attendance, loot history).

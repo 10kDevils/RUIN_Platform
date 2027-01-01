@@ -12,6 +12,10 @@ const removed = [];
 const byToken = {};                     // interaction token -> latest reply text
 const sched = new Map();                // Discord events (guild scheduled events)
 let forbidSched = false;
+const threads = new Map();              // id -> { name, parent, archived }
+const goneThreads = new Set();
+let forbidThreads = false;
+const fits = (m) => (m?.embeds?.[0]?.description || "").length <= 4096;
 // a 1x1 PNG, served as an "attachment" for picture tests
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 http.createServer((req, res) => {
@@ -25,7 +29,23 @@ http.createServer((req, res) => {
     if (req.url === "/_sched") return send(200, [...sched.values()]);
     if (req.url === "/_forbid_sched") { forbidSched = !forbidSched; return send(200, { forbidSched }); }
     if (req.url.startsWith("/_reply/")) return send(200, { content: byToken[req.url.slice(8)] ?? null });
+    if (req.url === "/_threads") return send(200, [...threads.entries()].map(([id, t]) => ({ id, ...t })));
+    if (req.url === "/_forbid_threads") { forbidThreads = !forbidThreads; return send(200, { forbidThreads }); }
+    if (req.url.startsWith("/_archive/")) { threads.get(req.url.slice(10)).archived = true; return send(200, {}); }
+    if (req.url.startsWith("/_delete_thread/")) { const id = req.url.slice(16); threads.delete(id); goneThreads.add(id); for (const [k, m] of messages) if (m.channel === id) messages.delete(k); return send(200, {}); }
+    if (req.url.startsWith("/_delete_message/")) { messages.delete(req.url.slice(17)); return send(200, {}); }
+    const st = req.url.match(/^\/channels\/(\w+)\/messages\/(\w+)\/threads$/);
+    if (st && req.method === "POST") {
+      if (forbidThreads) return send(403, { message: "Missing Permissions", code: 50013 });
+      if (!messages.has(st[2])) return send(404, { message: "Unknown Message", code: 10008 });
+      if (threads.has(st[2])) return send(400, { message: "A thread has already been created for this message", code: 160004 });
+      threads.set(st[2], { name: JSON.parse(body).name, parent: st[1], archived: false });
+      console.log("POST thread", JSON.parse(body).name);
+      return send(200, { id: st[2] });
+    }
     const ch = req.url.match(/^\/channels\/(\w+)$/);
+    if (ch && goneThreads.has(ch[1])) return send(404, { message: "Unknown Channel", code: 10003 });
+    if (ch && req.method === "PATCH") { Object.assign(threads.get(ch[1]), JSON.parse(body)); console.log("PATCH thread", body); return send(200, { id: ch[1] }); }
     if (ch && req.method === "GET") return send(200, { id: ch[1], guild_id: "680969721348227075" });
     const se = req.url.match(/^\/guilds\/(\w+)\/scheduled-events(?:\/(\w+))?$/);
     if (se) {
@@ -48,7 +68,12 @@ http.createServer((req, res) => {
     if (req.url === "/_replies") return send(200, replies);
     const m = req.url.match(/^\/channels\/(\w+)\/messages(?:\/(\w+))?$/);
     if (!m) return send(404, { message: "Unknown" });
+    if (goneThreads.has(m[1])) return send(404, { message: "Unknown Channel", code: 10003 });
     const msg = body ? JSON.parse(body) : null;
+    if (!fits(msg)) return send(400, { message: "Invalid Form Body", code: 50035 });
+    const th = threads.get(m[1]);
+    if (th && th.archived && req.method === "PATCH") return send(400, { message: "Thread is archived", code: 50083 });
+    if (th && th.archived && req.method === "POST") th.archived = false;
     console.log(req.method, req.url, msg?.embeds?.[0]?.title || msg?.content || "");
     if (req.method === "POST") { const id = String(next++); messages.set(id, { ...msg, channel: m[1] }); return send(200, { id }); }
     if (!messages.has(m[2])) return send(404, { message: "Unknown Message" });

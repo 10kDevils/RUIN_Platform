@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.20
+
+- **A thread for each guild's roster.** The roster channel now holds one short post per guild (members, online, when it was updated) with a thread on it, and the full roster is in the thread. The old roster posts are removed once every guild has its thread. Needs Create Public Threads and Send Messages in Threads; `/health` says if they're missing, and the invite link in the README asks for them.
+- Roster updates are spread over several runs when there are many: at most 30 Discord calls a run, guilds updated longest ago first, and a run that stops halfway carries on where it left off. Before, one failure in the middle could repost every guild.
+
 ## 0.1.19
 
 - **A live bot beside the test bot.** `worker/wrangler.toml` now describes two bots with the same code and nothing else in common: the test bot (RUIN TEST SERVER, Worker `ruin-platform`, deployed from `main`) and the live bot (the main Discord, Worker `ruin-platform-live`, deployed from `live`). Each has its own database, Discord application, channels and secrets. Changes go to `main` first and reach the live bot when `live` is moved up to it. A test checks the live settings never point at the test server's. `/health` says which bot it is (`"herald"`).

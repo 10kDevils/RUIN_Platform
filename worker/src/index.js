@@ -18,7 +18,7 @@ import { syncScheduled, extrasFor, pendingForGame, markSeen, pendingIds, retireS
 import { POST_LIFE, retirePosts, dropStoppedSeries, waitsForPrevious, sweepReminders } from "./weekly.js";
 import { applyLinkClaims, withDiscord, discordRowsFor, inbox } from "./signups.js";
 
-const VERSION = "0.1.19";
+const VERSION = "0.1.20";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 
@@ -53,7 +53,7 @@ function chunks(list, n) { const out = []; for (let i = 0; i < list.length; i +=
 // longer than that when it slows the bot down (many posts edited at once,
 // e.g. roster posts in a large org). So an upload is saved and answered at
 // once, and Discord is brought up to date afterwards: the event posts in the
-// background, the roster posts by the 5-minute timer. Whatever the background
+// background, the roster threads by the 5-minute timer. Whatever the background
 // work doesn't finish, the timer catches up on (posts are compared by hash).
 async function ingest(req, env, ctx) {
   const token = bearer(req);
@@ -264,7 +264,7 @@ async function scheduled(env) {
   // anything whose message is out of date: earlier failures, weeks moved on
   const live = (await env.DB.prepare("SELECT * FROM events WHERE alive = 1 AND at > ?").bind(t - KEEP_AFTER - 86400).all()).results;
   for (const row of live) { try { await syncOne(env, discord, row); } catch (e) { console.error(e); } }
-  // roster posts: retry anything that failed, drop guilds gone quiet
+  // roster threads: bring them up to date, drop guilds gone quiet
   try { await syncRosters(env); } catch (e) { console.error(e); }
   // forget old events entirely after 30 days (their Discord messages stay)
   const cutoff = t - 30 * 86400;
@@ -332,7 +332,11 @@ export default {
         const se = await env.DB.prepare("SELECT v FROM settings WHERE k = 'sched_error'").first();
         let discordEvents = true;
         try { const e = se && JSON.parse(se.v); if (e) discordEvents = e.why; } catch { /* fine */ }
-        return json({ ok: true, version: VERSION, herald: env.HERALD || "test", discord: new Discord(env).ready, commands: Boolean(cmd), interactions: Boolean(env.DISCORD_PUBLIC_KEY), rosters: Boolean(env.ROSTER_CHANNEL_ID), discordEvents });
+        // true, false (no channel set), or what's stopping the roster threads
+        let rosters = Boolean(env.ROSTER_CHANNEL_ID);
+        const re = rosters && await env.DB.prepare("SELECT v FROM settings WHERE k = 'roster_error'").first();
+        if (re) { try { rosters = JSON.parse(re.v); } catch { /* fine */ } }
+        return json({ ok: true, version: VERSION, herald: env.HERALD || "test", discord: new Discord(env).ready, commands: Boolean(cmd), interactions: Boolean(env.DISCORD_PUBLIC_KEY), rosters, discordEvents });
       }
       if (path === "/ingest" && req.method === "POST") return await ingest(req, env, ctx);
       if (path === "/discord-signups" && req.method === "GET") return await scribeInbox(req, env);

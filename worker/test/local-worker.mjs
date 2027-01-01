@@ -46,6 +46,7 @@ const env = {
   DISCORD_PUBLIC_KEY: publicKey,
   ADMIN_SECRET: "adminsecret",
   EVENTS_CHANNEL_ID: "111",
+  ROSTER_CHANNEL_ID: "222",
   SIGNUP_ROLE: "Citizen, Test Server Role",
   EVENT_ROLES: "Test Server Role, VIP",
   SYNC_ROLES: "Officer",

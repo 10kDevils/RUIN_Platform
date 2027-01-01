@@ -1,6 +1,8 @@
-// Guild rosters in Discord: one post per guild in the roster channel
-// (ROSTER_CHANNEL_ID), edited in place. Each member shows full name, class,
-// level and when they were last online, most recently online first.
+// Guild rosters in Discord: a thread per guild in the roster channel
+// (ROSTER_CHANNEL_ID). The channel itself holds one short post per guild (how
+// many members, how many online) with the guild's thread on it; the roster is
+// in the thread, edited in place. Each member shows full name, class, level
+// and when they were last online, most recently online first.
 // Rosters come from Scribe uploads: RUIN Core shares every guild's roster
 // with the org, and saves them where the Scribe can read them.
 
@@ -108,56 +110,165 @@ export async function applyRosters(env, raw) {
   return changed;
 }
 
-// Make the roster channel match: edit posts in place; if the guilds or the
-// number of posts changed, repost them all so they stay in order.
-export async function syncRosters(env) {
-  const discord = new Discord(env, env.ROSTER_CHANNEL_ID || "");
+// The guild's short post in the channel, which its thread hangs from.
+export function rosterHead(roster, index = 0) {
+  const n = roster.members.length, online = roster.members.filter((m) => m.on).length;
+  return {
+    embeds: [{
+      title: plain(roster.guild),
+      description: `${n} member${n === 1 ? "" : "s"} · ${online} online · updated <t:${roster.t}:R>\nThe full roster is in the thread below.`,
+      color: COLORS[index % COLORS.length],
+    }],
+    allowed_mentions: { parse: [] },
+  };
+}
+
+const threadName = (guild) => guild.replace(/\s+/g, " ").trim().slice(0, 100) || "Roster";
+const KEEP_OPEN = 10080;          // minutes without a message before Discord tucks a thread away (7 days, its longest)
+// Discord calls per run. Cloudflare's free plan allows a Worker 50 a run, and
+// a guild of 1,000 alone is about 20 messages; what's left waits for the next
+// run, 5 minutes later, guilds updated longest ago first.
+const CALLS_PER_RUN = 30;
+class OutOfCalls extends Error {}
+
+async function setting(env, k) {
+  const row = await env.DB.prepare("SELECT v FROM settings WHERE k = ?").bind(k).first();
+  try { return row ? JSON.parse(row.v) : null; } catch { return null; }
+}
+const put = (env, k, v) => env.DB.prepare("INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)").bind(k, JSON.stringify(v)).run();
+
+// Bring the roster channel up to date. What's in Discord is kept in the
+// setting 'roster_threads' and saved after every call, so a run that stops
+// halfway is picked up where it left off and nothing is posted twice:
+//   { channel, guilds: { <guild>: { id, hash, thread, at, pages: [{ id, hash }] } } }
+// id is the guild's post in the channel; its thread has the same id.
+export async function syncRosters(env, calls = CALLS_PER_RUN) {
+  const channel = env.ROSTER_CHANNEL_ID || "";
+  const discord = new Discord(env, channel);
   if (!discord.ready) return { skipped: "no roster channel" };
   await env.DB.prepare("DELETE FROM rosters WHERE t < ?").bind(now() - STALE_DAYS * 86400).run();
   const rows = (await env.DB.prepare("SELECT guild, data FROM rosters").all()).results
     .sort((a, b) => a.guild.toLowerCase().localeCompare(b.guild.toLowerCase()));
-  const want = [];
-  rows.forEach((row, i) => {
-    for (const msg of rosterMessages(JSON.parse(row.data), i)) want.push({ guild: row.guild, msg });
-  });
-  for (const w of want) w.hash = await sha(JSON.stringify(w.msg));
 
-  const saved = await env.DB.prepare("SELECT v FROM settings WHERE k = 'roster_layout'").first();
-  let layout = [];
-  try { layout = saved ? JSON.parse(saved.v) : []; } catch { layout = []; }
-  const sameShape = layout.length === want.length && layout.every((l, i) => l.guild === want[i].guild && l.channel === discord.channel);
+  let state = await setting(env, "roster_threads");
+  if (!state || state.channel !== channel) state = { channel, guilds: {} };
+  const save = () => put(env, "roster_threads", state);
+  const call = (method, path, body) => {
+    if (calls-- <= 0) throw new OutOfCalls();
+    return discord.call(method, path, body);
+  };
+  const inThread = (g, id) => `/channels/${g.id}/messages${id ? "/" + id : ""}`;
+  const inChannel = (id) => `/channels/${channel}/messages${id ? "/" + id : ""}`;
 
-  let edited = 0, posted = 0;
-  const out = [];
-  if (sameShape) {
+  // Edit a message in a guild's thread. Discord refuses edits in a thread it
+  // has tucked away for being quiet, so that one is opened again first.
+  async function editPage(g, id, msg) {
+    try { return await call("PATCH", inThread(g, id), msg); } catch (e) {
+      if (!/\b50083\b/.test(String(e))) throw e;
+      const r = await call("PATCH", `/channels/${g.id}`, { archived: false });
+      return r.missing ? r : call("PATCH", inThread(g, id), msg);
+    }
+  }
+
+  // Take a guild's post and roster down. The bot can't delete a thread (that
+  // takes Manage Threads, a right over everyone's), so it's emptied and closed.
+  async function takeDown(name) {
+    const g = state.guilds[name];
+    while (g.pages.length) {
+      await call("DELETE", inThread(g, g.pages[g.pages.length - 1].id));
+      g.pages.pop();
+      await save();
+    }
+    if (g.thread) { await call("PATCH", `/channels/${g.id}`, { archived: true }); g.thread = false; await save(); }
+    await call("DELETE", inChannel(g.id));
+    delete state.guilds[name];
+    await save();
+  }
+
+  async function syncGuild(roster, index) {
+    const name = roster.guild;
+    const head = rosterHead(roster, index), headHash = await sha(JSON.stringify(head));
+    let g = state.guilds[name];
+    if (g && g.hash !== headHash) {
+      const r = await call("PATCH", inChannel(g.id), head);
+      if (r.missing) { await takeDown(name); g = null; }       // someone deleted the post: start this guild over
+      else { g.hash = headHash; await save(); }
+    }
+    if (!g) {
+      const r = await call("POST", inChannel(), head);
+      g = state.guilds[name] = { id: r.id, hash: headHash, thread: false, at: 0, pages: [] };
+      await save();
+    }
+    if (!g.thread) {
+      await call("POST", inChannel(g.id) + "/threads", { name: threadName(name), auto_archive_duration: KEEP_OPEN });
+      g.thread = true;
+      await save();
+    }
+    const want = rosterMessages(roster, index);
     for (let i = 0; i < want.length; i++) {
-      if (layout[i].hash === want[i].hash) { out.push(layout[i]); continue; }
-      const r = await discord.edit(layout[i].id, want[i].msg);
-      if (r.missing) return repostAll();             // someone deleted a post: start over in order
-      out.push({ guild: want[i].guild, id: layout[i].id, hash: want[i].hash, channel: discord.channel });
-      edited++;
+      const hash = await sha(JSON.stringify(want[i]));
+      if (g.pages[i] && g.pages[i].hash === hash) continue;
+      if (g.pages[i]) {
+        const r = await editPage(g, g.pages[i].id, want[i]);
+        if (!r.missing) { g.pages[i].hash = hash; await save(); continue; }
+        // a page or the whole thread was deleted: put the guild up again, in
+        // order, on the next pass
+        await takeDown(name);
+        return false;
+      }
+      const r = await call("POST", inThread(g), want[i]);
+      if (r.missing) { await takeDown(name); return false; }
+      g.pages.push({ id: r.id, hash });
+      await save();
     }
-    await save(out);
-    return { edited, posted };
+    while (g.pages.length > want.length) {
+      await call("DELETE", inThread(g, g.pages[g.pages.length - 1].id));
+      g.pages.pop();
+      await save();
+    }
+    g.at = now();
+    await save();
+    return true;
   }
-  return repostAll();
 
-  async function repostAll() {
-    for (const l of layout) {
-      if (l.channel === discord.channel) { try { await discord.remove(l.id); } catch (e) { console.error(e); } }
+  let firstError = null, done = 0;
+  try {
+    const names = new Set(rows.map((r) => r.guild));
+    for (const name of Object.keys(state.guilds)) if (!names.has(name)) await takeDown(name);
+    const order = rows.map((row, index) => ({ row, index, at: (state.guilds[row.guild] || {}).at || 0 }))
+      .sort((a, b) => a.at - b.at || a.index - b.index);
+    for (const o of order) {
+      const roster = JSON.parse(o.row.data);
+      try {
+        if (!(await syncGuild(roster, o.index))) await syncGuild(roster, o.index);
+        done++;
+      } catch (e) {
+        if (e instanceof OutOfCalls) throw e;
+        console.error(e);
+        firstError = firstError || e;
+        if (/\b403\b/.test(String(e))) break;       // the others would fail the same way
+      }
     }
-    const fresh = [];
-    for (const w of want) {
-      const r = await discord.post(w.msg);
-      fresh.push({ guild: w.guild, id: r.id, hash: w.hash, channel: discord.channel });
-      posted++;
+    // the posts from before threads, once every guild has its thread
+    if (!firstError) {
+      const old = await setting(env, "roster_layout");
+      while (old && old.length) {
+        if (old[0].channel === channel) await call("DELETE", inChannel(old[0].id));
+        old.shift();
+        await put(env, "roster_layout", old);
+      }
+      if (old) await env.DB.prepare("DELETE FROM settings WHERE k = 'roster_layout'").run();
     }
-    await save(fresh);
-    return { edited, posted, reposted: true };
+  } catch (e) {
+    if (!(e instanceof OutOfCalls)) throw e;
   }
-  async function save(list) {
-    await env.DB.prepare("INSERT OR REPLACE INTO settings (k, v) VALUES ('roster_layout', ?)").bind(JSON.stringify(list)).run();
-  }
+  if (firstError) {
+    const text = String(firstError.message || firstError);
+    await put(env, "roster_error", /\b403\b/.test(text)
+      ? "RUIN Herald needs View Channel, Send Messages, Create Public Threads and Send Messages in Threads in the roster channel."
+      : text.slice(0, 300));
+  } else if (done) await env.DB.prepare("DELETE FROM settings WHERE k = 'roster_error'").run();
+  return { guilds: done, of: rows.length, more: calls < 0 };
 }
 
 // Whole character names from the org's guild rosters. Muster saves a
