@@ -45,7 +45,7 @@ check(/Create Public Threads/.test((await health()).rosters), "/health says what
 check(d.posts.filter((m) => /^old roster/.test(m.content)).length === 2, "the old posts stay until the threads are up");
 await tick();
 d = await see();
-check(d.posts.filter((m) => m.embeds).length === 1, "retrying doesn't post the guild again");
+check(d.posts.filter((m) => /^\*\*/.test(m.content)).length === 1, "retrying doesn't post the guild again");
 await fetch(fake + "/_forbid_threads");
 
 console.log("Threads");
@@ -56,14 +56,14 @@ check(d.threads.length === 2 && d.open("Ashen Order").length === 1 && d.open("Br
 check(d.posts.length === 2 && d.posts.every((m) => d.threads.some((x) => x.id === m.id && x.parent === "222")), "the channel holds one post per guild with its thread, and the old posts are gone");
 const ash = d.open("Ashen Order")[0];
 check(ash.pages.length === 1 && /Ashen Order Member0/.test(ash.pages[0].embeds[0].description) && !/Briar/.test(JSON.stringify(ash.pages)), "each thread has its own guild's roster only");
-check(/3 members · 1 online/.test(d.posts.find((m) => m.id === ash.id).embeds[0].description), "the channel post shows members and who's online");
+check(/3 members · 1 online/.test(d.posts.find((m) => m.id === ash.id).content), "the channel post shows members and who's online");
 
 console.log("Updates");
 await up(roster("Ashen Order", 4, 2), roster("Briar Fang", 2));
 await tick();
 d = await see();
 check(d.threads.length === 2 && d.posts.length === 2 && d.open("Ashen Order")[0].pages[0].id === ash.pages[0].id, "edited in place");
-check(/Member3/.test(d.open("Ashen Order")[0].pages[0].embeds[0].description) && /4 members · 2 online/.test(d.posts.find((m) => m.id === ash.id).embeds[0].description), "with the new roster");
+check(/Member3/.test(d.open("Ashen Order")[0].pages[0].embeds[0].description) && /4 members · 2 online/.test(d.posts.find((m) => m.id === ash.id).content), "with the new roster");
 await fetch(fake + "/_archive/" + ash.id);
 await up(roster("Ashen Order", 5), roster("Briar Fang", 2));
 await tick();
@@ -115,7 +115,7 @@ check(d.threads.filter((x) => !x.archived).length === 15 && d.posts.length === 1
 await up(roster("RUINOUS", 1000, 21), ...many.map((g) => roster(g.guild, 200, 2)), roster("Ashen Order", 6, 2), roster("Briar Fang", 3, 2));
 for (let i = 0; i < 4; i++) await tick();
 d = await see();
-check(d.posts.every((m) => /· (2|21) online/.test(m.embeds[0].description)), "a change to every guild reaches them all");
+check(d.posts.every((m) => /· (2|21) online/.test(m.content)), "a change to every guild reaches them all");
 
 console.log("Shrinking and leaving");
 await up(roster("RUINOUS", 50, 1));

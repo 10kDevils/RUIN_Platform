@@ -50,8 +50,8 @@ const msgs = await (await fetch(fake + "/_messages")).json();
 const { decodeCode, payloadEvents } = await import(here + "../src/code.js");
 const sampleAt = payloadEvents(decodeCode(code).payload)[0].at;
 if (Date.now() / 1000 < sampleAt + 2 * 3600) {
-  check(msgs.some((m) => m.embeds && /Zul'Gurub/.test(m.embeds[0].title)), "RUIN Herald posted the event in the channel");
-  const post = msgs.find((m) => m.channel !== "111" && m.embeds && /Zul'Gurub/.test(m.embeds[0].title));
+  check(msgs.some((m) => /^\*\*Zul'Gurub/.test(m.content || "")), "RUIN Herald posted the event in the channel");
+  const post = msgs.find((m) => m.channel !== "111" && msgs.some((p) => p.id === m.channel && p.content?.startsWith("**Zul'Gurub")));
   check(post && /Bob/.test(post.embeds[0].fields[0].value), "the post lists the sign-up from the code");
 } else {
   console.log("  skip the sample code's event started over 2 hours ago, so it isn't posted (regenerate it with RUIN_CODE_OUT from the RUIN suite's run_sync.lua)");
@@ -83,8 +83,8 @@ const before = all.length;
 await up(nowS - 60, []);
 await wait(1500);
 all = await (await fetch(fake + "/_messages")).json();
-check(!all.some((m) => /Ony/.test(m.content || "") || (m.channel === "111" && m.embeds && /^Ony/.test(m.embeds[0].title))), "deleting the event removes its post and its reminder");
-check(!all.some((m) => m.channel === "111" && m.embeds && /Zul'Gurub/.test(m.embeds[0].title)), "the pasted event the Scribe's list lacks is removed too");
+check(!all.some((m) => /Ony/.test(m.content || "") || (m.channel === "111" && /^\*\*Ony/.test(m.content || ""))), "deleting the event removes its post and its reminder");
+check(!all.some((m) => m.channel === "111" && /Zul'Gurub/.test(m.content || "")), "the pasted event the Scribe's list lacks is removed too");
 await fetch(worker + "/__scheduled?cron=*/5+*+*+*+*");
 await wait(1000);
 all = await (await fetch(fake + "/_messages")).json();
@@ -97,7 +97,7 @@ check(!all.some((m) => /Ony/.test(m.content || "")), "and no new reminder for it
   await up(nowS - 20, [bwl]);
   await wait(800);
   let msgs = await (await fetch(fake + "/_messages")).json();
-  const post = () => msgs.find((m) => m.channel !== "111" && m.embeds && m.embeds[0].title === "Blackwing Lair");
+  const post = () => msgs.find((m) => m.channel !== "111" && msgs.some((p) => p.id === m.channel && p.content?.startsWith("**Blackwing Lair**")));
   check(post() && post().components?.[0]?.components?.map((b) => b.label).join("/") === "Tank/Healer/Melee/Ranged/Withdraw", "event posts have Tank / Healer / Melee / Ranged / Withdraw buttons");
   const tokens = [];
   const click = (roleBtn, roles = ["r-test"], uid = "77") => { const token = "t" + Math.random().toString(36).slice(2); tokens.push(token);

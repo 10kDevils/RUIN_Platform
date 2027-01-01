@@ -41,7 +41,7 @@ async function event(sub, options, m, resolved) {
 const o = (name, value) => ({ name, value });
 const messages = async () => (await (await fetch(fake + "/_messages")).json());
 const scheduled = async () => (await (await fetch(fake + "/_sched")).json());
-const postOf = (msgs, title) => msgs.find((m) => m.channel !== "111" && m.components?.length && m.embeds && m.embeds[0].title === title);
+const postOf = (msgs, title) => msgs.find((m) => m.channel !== "111" && m.components?.length && msgs.some((p) => p.id === m.channel && p.content?.startsWith(`**${title}**\n`)));
 
 const admin = { Authorization: "Bearer adminsecret", "Content-Type": "application/json" };
 const sc = await (await fetch(worker + "/admin/scribes", { method: "POST", headers: admin, body: JSON.stringify({ name: "Officer PC" }) })).json();

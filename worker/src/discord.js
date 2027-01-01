@@ -33,33 +33,27 @@ const signupButtons = (ev) => [{ type: 1, components: [
   { type: 2, style: 4, label: "Withdraw", custom_id: `su:${ev.id}:X` },
 ] }];
 
-// The short post in the events channel: when, what, and how full each role
-// is. Everything else (eventMessage) is in its thread.
+// The line in the events channel: what, when and how many. Everything else,
+// the sign-up buttons included, is in its thread (eventPage), and neither
+// repeats the other: Discord shows this line again at the top of the thread.
 export function eventPost(ev) {
-  const have = { T: 0, H: 0, M: 0, R: 0, D: 0 };
-  for (const s of Object.values(ev.signups || {})) if (s.role in have) have[s.role]++;
-  const need = ev.need || [0, 0, 0];
-  const split = Array.isArray(ev.needDps) ? ev.needDps : null;
-  const part = (icon, n, want) => `${icon} ${want ? `${n}/${want}` : n}`;
-  const counts = [part(ROLE_ICON.T, have.T, need[0]), part(ROLE_ICON.H, have.H, need[1])];
-  if (!split && need[2]) counts.push(part(`${ROLE_ICON.M}${ROLE_ICON.R}`, have.M + have.R + have.D, need[2]));
-  else {
-    counts.push(part(ROLE_ICON.M, have.M, split && split[0]), part(ROLE_ICON.R, have.R, split && split[1]));
-    if (have.D) counts.push(part(ROLE_ICON.D, have.D));
-  }
-  const meta = [ev.kind, ev.size ? `${ev.size}-player` : null, ev.weekly ? "weekly" : null].filter(Boolean).join(" · ");
+  const n = Object.keys(ev.signups || {}).length;
   return {
-    embeds: [{
-      title: plain(ev.title),
-      description: [`🕒 <t:${ev.at}:F> · <t:${ev.at}:R>`, meta, counts.join(" · ")].filter(Boolean).join("\n"),
-      color: KIND_COLOR[ev.kind] || 0xe6b862,
-    }],
-    components: signupButtons(ev),
+    content: `**${plain(ev.title)}**\n<t:${ev.at}:F> · <t:${ev.at}:R> · ${ev.size ? `${n}/${ev.size}` : n} signed up`,
+    embeds: [],
+    components: [],
     allowed_mentions: { parse: [] },
   };
 }
 
-// The event in full: in its thread, or the post itself when it can't have one.
+// The event's details in its thread: all but the name and time.
+export function eventPage(ev) {
+  const full = eventMessage(ev);
+  const { title, ...embed } = full.embeds[0];
+  return { ...full, content: "Sign up with the buttons below.", embeds: [{ ...embed, description: embed.description.split("\n").slice(1).join("\n") }] };
+}
+
+// The event in full, for a post that can't have a thread.
 export function eventMessage(ev, { ended = false } = {}) {
   const signups = Object.values(ev.signups || {});
   const have = { T: 0, H: 0, M: 0, R: 0, D: 0 };

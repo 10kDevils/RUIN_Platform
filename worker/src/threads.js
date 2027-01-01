@@ -1,6 +1,6 @@
-// A thread for each event. The events channel holds one short post per event
-// with the sign-up buttons; its thread holds the rest: description, picture,
-// who signed up, groups, reserves, the reminder, and any chat about it.
+// A thread for each event. The events channel holds one line per event
+// (name, time, how many signed up); its thread holds the rest: the sign-up
+// buttons, description, picture, who signed up, groups, reserves, the reminder, and any chat about it.
 //
 // Discord gives a thread the id of the post it hangs from, so a thread is
 // known by the event's message_id, and a weekly post that moves on to next
@@ -12,7 +12,7 @@
 // Without permission to make threads, posts show everything themselves, as
 // they did before, and /health says what's missing.
 
-import { eventMessage, eventPost, plain } from "./discord.js";
+import { eventMessage, eventPage, eventPost, plain } from "./discord.js";
 
 const now = () => Math.floor(Date.now() / 1000);
 const KEEP_OPEN = 10080;             // minutes without a message before Discord tucks a thread away (7 days, its longest)
@@ -76,7 +76,7 @@ async function editIn(discord, thread, id, msg) {
 // event as shown. Returns the post's id.
 export async function syncPostAndThread(env, discord, row, ev, again = true) {
   const name = threadName(ev, env.DEFAULT_TIMEZONE);
-  const short = eventPost(ev), full = eventMessage(ev);
+  const short = eventPost(ev), page = eventPage(ev);
   const save = (id, hash) => env.DB.prepare("UPDATE events SET message_id = ?, posted_hash = ? WHERE id = ?").bind(id, hash, row.id).run();
   let id = row.message_id, hash = row.posted_hash;
 
@@ -100,13 +100,13 @@ export async function syncPostAndThread(env, discord, row, ev, again = true) {
     await save(null, null);
     return again ? syncPostAndThread(env, discord, { ...row, message_id: null, posted_hash: null }, ev, false) : null;
   }
-  if (!th) { await show(full); return id; }
+  if (!th) { await show({ content: "", ...eventMessage(ev) }); return id; }
 
   // the details, in the thread
-  const pageHash = await sha256(JSON.stringify(full));
+  const pageHash = await sha256(JSON.stringify(page));
   if (th.page_hash !== pageHash) {
-    let r = th.page_id ? await editIn(discord, id, th.page_id, full) : { missing: true };
-    if (r.missing) r = await discord.call("POST", `/channels/${id}/messages`, full);
+    let r = th.page_id ? await editIn(discord, id, th.page_id, page) : { missing: true };
+    if (r.missing) r = await discord.call("POST", `/channels/${id}/messages`, page);
     if (r.missing) {
       // the thread was deleted: a new post and a new thread
       await discord.remove(id);

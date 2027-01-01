@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.23
+
+- **Channel posts no longer repeat their thread.** An event's post is two lines: its name, then the time and how many signed up. The sign-up buttons, role counts and everything else are in the thread, which leaves out the name and time. A guild's roster post is one line: name, members, online, when it was updated. Existing posts are changed in place.
+
 ## 0.1.22
 
 - **Each guild's roster is one message in its thread.** A guild of up to about 60 members is listed whole. Discord can't fit more in a message, so a bigger guild's shows who's online, grouped by class, with everyone (class, level, last online) in an attached text file. The extra messages from before are removed.

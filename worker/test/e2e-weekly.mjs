@@ -17,10 +17,10 @@ const up = (events, snap) => {
 };
 const tick = async () => { await fetch(worker + "/__scheduled?cron=*/5+*+*+*+*"); await wait(2500); };
 const messages = async () => (await (await fetch(fake + "/_messages")).json());
-const postsFor = (msgs, title) => msgs.filter((m) => m.channel === "111" && m.embeds && m.embeds[0].title === title);
+const postsFor = (msgs, title) => msgs.filter((m) => m.channel === "111" && m.content?.startsWith(`**${title}**\n`));
 // the details of a post: the first message in its thread
 const detailsOf = (msgs, post) => msgs.find((m) => m.channel === post?.id && m.embeds);
-const showsTime = (m, at) => (m?.embeds[0].description || "").includes(`<t:${at}:F>`);
+const showsTime = (m, at) => (m?.content || "").includes(`<t:${at}:F>`);
 
 // all of these started 2 hours ago, less 25 seconds: posted now, due shortly
 const T0 = nowS() - 2 * 3600 + 25;
@@ -90,7 +90,7 @@ const uld = { ...base, id: "rem3", title: "Uldaman", at: soonAt, signups: {}, t:
 await up([gnomer, mara, uld], nowS() + 295);
 await tick();
 let msgs2 = await messages();
-const has = (title) => msgs2.some((m) => JSON.stringify(m).includes(title) && !(m.embeds && m.embeds[0]?.title === title));
+const has = (title) => msgs2.some((m) => JSON.stringify(m).includes(title) && !m.content?.startsWith(`**${title}**\n`));
 check(["Gnomeregan", "Maraudon", "Uldaman"].every(has), "each event's reminder goes out 15 minutes before");
 // Gnomeregan started over 2 hours ago (post and reminder both up)
 await sql("UPDATE events SET at = ? WHERE id = 'rem1'", nowS() - 2 * 3600 - 60);

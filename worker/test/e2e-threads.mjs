@@ -25,7 +25,7 @@ const up = async (...events) => {
 // every channel post with this title, each with its thread and what's in it
 const look = async (title) => {
   const msgs = await get("/_messages"), threads = await get("/_threads");
-  return msgs.filter((m) => m.channel === "111" && m.embeds?.[0].title === title).map((post) => ({ post, thread: threads.find((t) => t.id === post.id), inside: msgs.filter((m) => m.channel === post.id) }));
+  return msgs.filter((m) => m.channel === "111" && (m.content?.startsWith(`**${title}**\n`) || m.embeds?.[0]?.title === title)).map((post) => ({ post, thread: threads.find((t) => t.id === post.id), inside: msgs.filter((m) => m.channel === post.id) }));
 };
 const press = async (ev, role, user) => {
   const body = JSON.stringify({ type: 3, guild_id: "g1", token: "tok" + Math.random().toString(36).slice(2), application_id: "app", member: { user, roles: ["r-test"], permissions: "0" }, data: { custom_id: `su:${ev}:${role}` } });
@@ -56,16 +56,17 @@ console.log("Threads");
 await tick();
 [e, more] = await look("Molten Core");
 check(e && !more && e.post.id === first && e.thread && e.thread.name === `Molten Core · ${day}`, "once allowed, the same post gets a thread, named for the event and its day");
-check(!/fire resist|Alice/.test(JSON.stringify(e.post)) && /🛡️ 1\/5 · ❤️‍🩹 0\/10 · ⚔️ 0\/12 · 🏹 1\/13/.test(e.post.embeds[0].description), "the post is short: time, type and how full each role is");
-check(e.post.components[0].components.map((b) => b.label).join("/") === "Tank/Healer/Melee/Ranged/Withdraw", "with the sign-up buttons");
-check(e.inside.length === 1 && /Bring fire resist/.test(e.inside[0].embeds[0].description) && /Alice Ash/.test(JSON.stringify(e.inside[0].embeds[0].fields)) && /Onslaught Girdle/.test(JSON.stringify(e.inside[0].embeds[0].fields)), "the thread has the description, sign-ups and reserves");
+check(e.post.content === `**Molten Core**\n<t:${at}:F> · <t:${at}:R> · 2/40 signed up` && !e.post.embeds.length && !e.post.components.length, "the post is cut to name, time and how many signed up");
+check(e.inside[0].components[0].components.map((b) => b.label).join("/") === "Tank/Healer/Melee/Ranged/Withdraw", "the sign-up buttons are in the thread");
+check(e.inside.length === 1 && /Bring fire resist/.test(e.inside[0].embeds[0].description) && /Alice Ash/.test(JSON.stringify(e.inside[0].embeds[0].fields)) && /Onslaught Girdle/.test(JSON.stringify(e.inside[0].embeds[0].fields)), "with the description, sign-ups and reserves");
+check(!/Molten Core|<t:/.test(JSON.stringify(e.inside[0])), "and nothing the post already says");
 check((await health()).eventThreads === true, "/health is clear");
 
 console.log("Signing up");
 await sql("INSERT INTO links (discord_id, name, guid, class, guild, t) VALUES ('900', 'Cora Elm', 'Player-1-00000003', 'PRIEST', 'RUINOUS', 1)");
-check(/Signed up \*\*Cora Elm\*\*/.test(await press("mc1", "H", { id: "900", username: "cora" })), "a press on the short post signs you up");
+check(/Signed up \*\*Cora Elm\*\*/.test(await press("mc1", "H", { id: "900", username: "cora" })), "a press signs you up");
 [e] = await look("Molten Core");
-check(/❤️‍🩹 1\/10/.test(e.post.embeds[0].description) && /Cora Elm/.test(JSON.stringify(e.inside[0].embeds[0].fields)) && e.inside.length === 1, "both the post and the thread show it, edited in place");
+check(/3\/40 signed up/.test(e.post.content) && /Cora Elm/.test(JSON.stringify(e.inside[0].embeds[0].fields)) && e.inside.length === 1, "both the post and the thread show it, edited in place");
 check(e.thread.members?.join() === "900", "and adds you to the thread");
 await press("mc1", "X", { id: "900", username: "cora" });
 [e] = await look("Molten Core");
@@ -76,7 +77,7 @@ await fetch(fake + "/_archive/" + e.post.id);
 const mc2 = { ...mc, title: "Molten Core (alts)", at: at + 86400, t: nowS() - 400 };
 await up(mc2);
 [e] = await look("Molten Core (alts)");
-check(e && e.post.id === first && !e.thread.archived && /^Molten Core \(alts\) · /.test(e.thread.name) && e.inside[0].embeds[0].title === "Molten Core (alts)", "an edit reaches a thread Discord had tucked away, and renames it");
+check(e && e.post.id === first && !e.thread.archived && /^Molten Core \(alts\) · /.test(e.thread.name) && e.inside.length === 1, "an edit reaches a thread Discord had tucked away, and renames it");
 
 console.log("Deleted by hand");
 await fetch(fake + "/_delete_thread/" + first);

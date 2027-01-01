@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanRoster, sortMembers, rosterMessage } from "../src/rosters.js";
+import { cleanRoster, sortMembers, rosterHead, rosterMessage } from "../src/rosters.js";
 
 const T = 1797000000;
 const roster = (members) => cleanRoster({ guild: "Ashen Order", t: T, members });
@@ -25,7 +25,7 @@ test("each line has full name, class, level and last online as a Discord time", 
   assert.equal(d[0], "🟢 **Amy-Realm** · Death Knight · 30 · online");
   const seen = Math.floor((T - 3 * 3600) / 3600) * 3600;
   assert.equal(d[1], `**Bob-Realm** · Rogue · 40 · <t:${seen}:R>`);
-  assert.match(msg.embeds[0].footer.text, /^2 members · 1 online/);
+  assert.equal(rosterHead(roster([{ n: "Amy", on: true }, { n: "Bob" }])).content, `**Ashen Order** · 2 members · 1 online · updated <t:${T}:R>`);
   assert.deepEqual(msg.allowed_mentions, { parse: [] });
 });
 
@@ -51,7 +51,7 @@ test("too many online for one message: the lowest levels are left to the file", 
   const d = msg.embeds[0].description;
   assert.ok(d.length <= 4096);
   assert.equal(d.match(/Lastname 60/g).length, 100);
-  assert.match(d, /\*\*Mage \(600\)\*\*.*, \+\d+ more\n/);
+  assert.match(d, /\*\*Mage \(600\)\*\*.*, \+\d+ more$/);
   assert.equal(file.text.trim().split("\n").length, 601);
 });
 

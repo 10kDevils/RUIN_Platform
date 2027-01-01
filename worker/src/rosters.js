@@ -1,5 +1,5 @@
 // Guild rosters in Discord: a thread per guild in the roster channel
-// (ROSTER_CHANNEL_ID). The channel itself holds one short post per guild (how
+// (ROSTER_CHANNEL_ID). The channel itself holds one line per guild (how
 // many members, how many online) with the guild's thread on it; the roster is
 // one message in the thread, edited in place: full name, class, level and when
 // they were last online, most recently online first. A guild too big for one
@@ -99,18 +99,18 @@ function onlineByClass(online) {
 // The roster as one Discord message. A guild small enough is listed whole.
 // Discord allows 4096 characters, about 60 members, so for a bigger one the
 // message lists who's online and everyone is in the attached file.
+// The guild's name and counts are in the channel's line (rosterHead), which
+// Discord shows again at the top of the thread, so they aren't repeated here.
 export function rosterMessage(roster, index = 0) {
   const members = sortMembers(roster);
-  const online = members.filter((m) => m.on);
   const whole = members.map((m) => line(roster, m)).join("\n");
   const fits = whole.length <= DESC_LIMIT;
   const msg = {
+    content: fits ? "Full roster" : "Who's online, and the full roster as a file",
     embeds: [{
-      title: plain(roster.guild),
-      description: fits ? whole || "No members."
-        : `${onlineByClass(online) || "Nobody was online."}\n\n📄 All ${members.length} members, with when each was last online, are in the attached file.`,
+      description: fits ? whole || "No members." : onlineByClass(members.filter((m) => m.on)) || "Nobody was online.",
       color: COLORS[index % COLORS.length],
-      footer: { text: `${members.length} member${members.length === 1 ? "" : "s"} · ${online.length} online · roster as of` },
+      footer: { text: "Roster as of" },
       timestamp: new Date(roster.t * 1000).toISOString(),
     }],
     allowed_mentions: { parse: [] },
@@ -119,10 +119,7 @@ export function rosterMessage(roster, index = 0) {
 }
 
 // The same message for when the bot isn't allowed to attach files.
-function withoutFile(msg) {
-  const [e] = msg.embeds;
-  return { ...msg, embeds: [{ ...e, description: e.description.replace(/\n\n📄 [^\n]*$/, "\n\n📄 The list of all members can't be attached: RUIN Herald needs Attach Files here.") }] };
-}
+const withoutFile = (msg) => ({ ...msg, content: "Who's online (to attach the full roster, RUIN Herald needs Attach Files here)" });
 
 const now = () => Math.floor(Date.now() / 1000);
 
@@ -147,15 +144,12 @@ export async function applyRosters(env, raw) {
   return changed;
 }
 
-// The guild's short post in the channel, which its thread hangs from.
-export function rosterHead(roster, index = 0) {
+// The guild's line in the channel, which its thread hangs from.
+export function rosterHead(roster) {
   const n = roster.members.length, online = roster.members.filter((m) => m.on).length;
   return {
-    embeds: [{
-      title: plain(roster.guild),
-      description: `${n} member${n === 1 ? "" : "s"} · ${online} online · updated <t:${roster.t}:R>\nThe full roster is in the thread below.`,
-      color: COLORS[index % COLORS.length],
-    }],
+    content: `**${plain(roster.guild)}** · ${n} member${n === 1 ? "" : "s"} · ${online} online · updated <t:${roster.t}:R>`,
+    embeds: [],
     allowed_mentions: { parse: [] },
   };
 }
@@ -225,7 +219,7 @@ export async function syncRosters(env, calls = CALLS_PER_RUN) {
   let noFiles = false;                  // the bot may not attach files in the roster channel
   async function syncGuild(roster, index) {
     const name = roster.guild;
-    const head = rosterHead(roster, index), headHash = await sha(JSON.stringify(head));
+    const head = rosterHead(roster), headHash = await sha(JSON.stringify(head));
     let g = state.guilds[name];
     if (g && g.hash !== headHash) {
       const r = await call("PATCH", inChannel(g.id), head);
