@@ -98,6 +98,21 @@ test("cleanEvent keeps Melee and Ranged sign-ups and the split", () => {
   assert.deepEqual(c.needDps, [1, 2]);
 });
 
+test("sign-ups show their class's icon, or its name while there isn't one", () => {
+  const e = ev({ signups: { a: s("Mel", "M", 3) } });
+  e.signups.a.c = "ROGUE";
+  assert.equal(fieldNamed(eventMessage(e), /Melee/).value, "Mel *Rogue*");
+  assert.equal(fieldNamed(eventMessage({ ...e, icons: { ROGUE: "<:rogue:1>" } }), /Melee/).value, "<:rogue:1> Mel");
+});
+
+test("a full role stays within Discord's 1024 characters", () => {
+  const signups = Object.fromEntries(Array.from({ length: 40 }, (_, i) => ["g" + i, { ...s("Somebody Withalongname" + i, "M", i), c: "WARLOCK" }]));
+  const v = fieldNamed(eventMessage(ev({ signups, icons: { WARLOCK: "<:warlock:1588636222660542516>" } })), /Melee/).value;
+  assert.ok(v.length <= 1024);
+  assert.match(v, /…and (\d+) more$/);
+  assert.equal(v.split("\n").length - 1 + Number(v.match(/and (\d+) more/)[1]), 40);
+});
+
 import { timelineMessage } from "../src/timeline.js";
 const all = (c) => [c, ...(c.components || []).flatMap(all), ...(c.accessory ? [c.accessory] : [])];
 test("the timeline stays within Discord's limits and counts what's left out", () => {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.29
+
+- **Class icons on event posts.** Each sign-up shows its class's WoW icon in front of the name instead of the class's name after it. The icons belong to the bot, so they work on every copy in every server without adding anything there; the bot uploads them itself the first time.
+- A role with very many sign-ups no longer risks going over Discord's limit for a list.
+
 ## 0.1.28
 
 - **Events can be mirrored to other channels.** `/event mirror`, used in a channel by someone with Manage Server, copies every event post there (or one guild's with `guild`), plus an upcoming events message. It works in this server and in any other the bot is in. Sign-ups are shared: a button on any copy updates them all. `role` lets another role sign up in that server, and `stop` ends it and removes the copies. Up to 10 channels.

@@ -50,9 +50,17 @@ export function eventMessage(ev, { ended = false } = {}) {
     const people = signups.filter((s) => roles.includes(s.role)).sort((a, b) => (a.t || 0) - (b.t || 0));
     const count = people.length;
     const head = want ? `${count}/${want}` : `${count}`;
-    const names = people.slice(0, 25).map((s) => `${who(s)}${s.c ? ` *${CLASS[s.c] || plain(s.c)}*` : ""}${roles.length > 1 && ROLE[s.role] && s.role !== "D" ? ` (${ROLE[s.role].toLowerCase()})` : ""}${s.via === "discord" ? " 💬" : ""}`);
-    if (count > 25) names.push(`…and ${count - 25} more`);
-    return { name: `${icon} ${label} ${head}`, value: names.join("\n") || "—", inline: true };
+    const icon4 = (s) => (ev.icons && ev.icons[s.c]) || "";          // the class's icon, or its name without one
+    const names = people.map((s) => `${icon4(s) ? icon4(s) + " " : ""}${who(s)}${s.c && !icon4(s) ? ` *${CLASS[s.c] || plain(s.c)}*` : ""}${roles.length > 1 && ROLE[s.role] && s.role !== "D" ? ` (${ROLE[s.role].toLowerCase()})` : ""}${s.via === "discord" ? " 💬" : ""}`);
+    // Discord allows 1024 characters here
+    let fits = 0;
+    for (let len = 0; fits < names.length && fits < 25; fits++) {
+      len += names[fits].length + 1;
+      if (len > 1000) break;
+    }
+    const shown = names.slice(0, fits);
+    if (fits < count) shown.push(`…and ${count - fits} more`);
+    return { name: `${icon} ${label} ${head}`, value: shown.join("\n") || "—", inline: true };
   };
   const spacer = { name: "\u200b", value: "\u200b", inline: true };
   const fields = [field(["T"], ROLE.T, ROLE_ICON.T, need[0]), field(["H"], ROLE.H, ROLE_ICON.H, need[1])];

@@ -18,9 +18,10 @@ import { syncScheduled, extrasFor, pendingForGame, markSeen, pendingIds, retireS
 import { POST_LIFE, retirePosts, dropStoppedSeries, waitsForPrevious, sweepReminders } from "./weekly.js";
 import { syncTimeline } from "./timeline.js";
 import { syncMirrors, sweepMirrors, mirrorsOf } from "./mirrors.js";
+import { classIcons, uploadClassIcons } from "./classicons.js";
 import { applyLinkClaims, withDiscord, discordRowsFor, inbox } from "./signups.js";
 
-const VERSION = "0.1.28";
+const VERSION = "0.1.29";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 
@@ -177,7 +178,7 @@ async function remerge(env, ids) {
 // ---------------------------------------------------------------------------
 async function shownEvent(env, row) {
   const ev = await fullNames(env, withDiscord(JSON.parse(row.data), await discordRowsFor(env, row.id)));
-  return { ...ev, ...(await extrasFor(env, row.id)) };
+  return { ...ev, ...(await extrasFor(env, row.id)), icons: await classIcons(env) };
 }
 function messageFor(row, ev) {
   return eventMessage(ev, { ended: now() >= row.at + KEEP_AFTER });
@@ -290,6 +291,7 @@ async function scheduled(realEnv) {
   try { await pruneDeletes(env, KEEP_AFTER); } catch (e) { console.error(e); }
   const discord = new Discord(env);
   if (!discord.ready) return;
+  try { await uploadClassIcons(env); } catch (e) { console.error(e); }
   const t = now();
   // reminders
   const soon = (await env.DB.prepare("SELECT * FROM events WHERE alive = 1 AND reminded = 0 AND at > ? AND at <= ?").bind(t, t + REMIND_BEFORE).all()).results;

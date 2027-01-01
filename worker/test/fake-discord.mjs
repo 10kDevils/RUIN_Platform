@@ -14,6 +14,7 @@ const sched = new Map();                // Discord events (guild scheduled event
 let forbidSched = false;
 const threads = new Map();              // id -> { name, parent, archived }
 const goneThreads = new Set();
+const emojis = [{ id: "77", name: "warrior" }];     // one already there, as after an interrupted upload
 const shut = new Set();                 // channels the bot may not use
 let forbidThreads = false, forbidFiles = false;
 const fits = (m) => (m?.embeds?.[0]?.description || "").length <= 4096;
@@ -77,6 +78,14 @@ http.createServer((req, res) => {
       if (req.method === "PATCH") { const ev = withImage(sched.get(se[2])); sched.set(se[2], ev); console.log("PATCH scheduled event", ev.name); return send(200, ev); }
       if (req.method === "DELETE") { sched.delete(se[2]); console.log("DELETE scheduled event", se[2]); return send(204); }
     }
+    if (/^\/applications\/\w+\/emojis$/.test(req.url)) {
+      if (req.method === "GET") return send(200, { items: emojis });
+      const e = JSON.parse(body);
+      if (emojis.some((x) => x.name === e.name) || !/^data:image\/png;base64,iVBOR/.test(e.image)) return send(400, { message: "Invalid Form Body", code: 50035 });
+      emojis.push({ id: String(next++), name: e.name });
+      return send(201, emojis[emojis.length - 1]);
+    }
+    if (req.url === "/_emojis") return send(200, emojis);
     if (req.url.startsWith("/applications/")) { console.log(req.method, req.url, "commands:", JSON.parse(body).map((c) => c.name).join(",")); return send(200, JSON.parse(body)); }
     if (req.url === "/_removed") return send(200, removed);
     if (req.url.startsWith("/webhooks/") && req.method === "DELETE") { const tok = req.url.split("/")[3]; console.log("DELETE interaction reply", tok); removed.push(tok); return send(204); }

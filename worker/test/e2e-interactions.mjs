@@ -119,7 +119,7 @@ check(!all.some((m) => /Ony/.test(m.content || "")), "and no new reminder for it
   await wait(1200);
   msgs = await (await fetch(fake + "/_messages")).json();
   const healers = post()?.embeds[0].fields.find((f) => /Healer/.test(f.name));
-  check(healers && /Asterion Sumarr \*Priest\* 💬/.test(healers.value) && /Healer 1/.test(healers.name), "the post shows it at once, marked as from Discord");
+  check(healers && /<:priest:\d+> Asterion Sumarr 💬/.test(healers.value) && /Healer 1/.test(healers.name), "the post shows it at once, marked as from Discord");
   const box = await (await fetch(worker + "/discord-signups", { headers: { Authorization: "Bearer " + sc.token } })).json();
   check(box.s?.some((x) => x.e === evId && x.g === "Player-9-AAAA" && x.r === "H"), "the Scribe can fetch it for the game");
   const noAuth = await fetch(worker + "/discord-signups");
@@ -138,7 +138,7 @@ check(!all.some((m) => /Ony/.test(m.content || "")), "and no new reminder for it
   await wait(1200);
   msgs = await (await fetch(fake + "/_messages")).json();
   const ranged = post()?.embeds[0].fields.find((f) => /Ranged/.test(f.name));
-  check(ranged && /Asterion Sumarr \*Priest\* 💬/.test(ranged.value) && !post()?.embeds[0].fields.some((f) => /DPS/.test(f.name)), "shows under Ranged (and the old DPS sign-up is replaced)");
+  check(ranged && /<:priest:\d+> Asterion Sumarr 💬/.test(ranged.value) && !post()?.embeds[0].fields.some((f) => /DPS/.test(f.name)), "shows under Ranged (and the old DPS sign-up is replaced)");
   r = await click("D");
   check(/DPS is now Melee or Ranged/.test(r.json?.data?.content || ""), "a DPS button on a post not yet updated says to pick Melee or Ranged");
   await new Promise((res) => setTimeout(res, 1100));
