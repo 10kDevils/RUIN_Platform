@@ -14,14 +14,20 @@ const sched = new Map();                // Discord events (guild scheduled event
 let forbidSched = false;
 const threads = new Map();              // id -> { name, parent, archived }
 const goneThreads = new Set();
-let forbidThreads = false;
+let forbidThreads = false, forbidFiles = false;
 const fits = (m) => (m?.embeds?.[0]?.description || "").length <= 4096;
 // a 1x1 PNG, served as an "attachment" for picture tests
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 http.createServer((req, res) => {
-  let body = "";
-  req.on("data", (c) => (body += c));
-  req.on("end", () => {
+  const chunks = [];
+  req.on("data", (c) => chunks.push(c));
+  req.on("end", async () => {
+    let body = Buffer.concat(chunks).toString(), file = null;
+    if (/^multipart/.test(req.headers["content-type"] || "")) {
+      const form = await new Response(Buffer.concat(chunks), { headers: { "Content-Type": req.headers["content-type"] } }).formData();
+      body = form.get("payload_json");
+      file = { name: form.get("files[0]").name, text: await form.get("files[0]").text() };
+    }
     const send = (code, obj) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(obj ? JSON.stringify(obj) : ""); };
     if (req.url === "/_messages") return send(200, [...messages.entries()].map(([id, m]) => ({ id, ...m })));
     if (/^\/guilds\/\w+\/roles$/.test(req.url)) return send(200, [{ id: "r-test", name: "Test Server Role" }, { id: "r-officer", name: "Officer" }, { id: "r-vip", name: "VIP" }]);
@@ -31,6 +37,7 @@ http.createServer((req, res) => {
     if (req.url.startsWith("/_reply/")) return send(200, { content: byToken[req.url.slice(8)] ?? null });
     if (req.url === "/_threads") return send(200, [...threads.entries()].map(([id, t]) => ({ id, ...t })));
     if (req.url === "/_forbid_threads") { forbidThreads = !forbidThreads; return send(200, { forbidThreads }); }
+    if (req.url === "/_forbid_files") { forbidFiles = !forbidFiles; return send(200, { forbidFiles }); }
     if (req.url.startsWith("/_archive/")) { threads.get(req.url.slice(10)).archived = true; return send(200, {}); }
     if (req.url.startsWith("/_delete_thread/")) { const id = req.url.slice(16); threads.delete(id); goneThreads.add(id); for (const [k, m] of messages) if (m.channel === id) messages.delete(k); return send(200, {}); }
     if (req.url.startsWith("/_delete_message/")) { messages.delete(req.url.slice(17)); return send(200, {}); }
@@ -78,6 +85,8 @@ http.createServer((req, res) => {
     if (goneThreads.has(m[1])) return send(404, { message: "Unknown Channel", code: 10003 });
     const msg = body ? JSON.parse(body) : null;
     if (!fits(msg)) return send(400, { message: "Invalid Form Body", code: 50035 });
+    if (file && forbidFiles) return send(403, { message: "Missing Permissions", code: 50013 });
+    if (msg && msg.attachments) { msg.file = file; delete msg.attachments; }
     const th = threads.get(m[1]);
     if (th && th.archived && req.method === "PATCH") return send(400, { message: "Thread is archived", code: 50083 });
     if (th && th.archived && req.method === "POST") th.archived = false;

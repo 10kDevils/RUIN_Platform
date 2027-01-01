@@ -144,13 +144,20 @@ export class Discord {
   }
   get ready() { return Boolean(this.token && this.channel); }
 
-  async call(method, path, body) {
+  // file: { name, text } is attached; the message's earlier attachments go.
+  async call(method, path, body, file) {
+    let data = body ? JSON.stringify(body) : undefined;
+    if (file) {
+      data = new FormData();
+      data.append("payload_json", JSON.stringify({ ...body, attachments: [{ id: 0, filename: file.name }] }));
+      data.append("files[0]", new Blob([file.text], { type: "text/plain; charset=utf-8" }), file.name);
+    } else if (file === null) data = JSON.stringify({ ...body, attachments: [] });
     for (let attempt = 0; attempt < 3; attempt++) {
       if (this.count) this.count.n++;
       const res = await fetch(this.base + path, {
         method,
-        headers: { Authorization: `Bot ${this.token}`, "Content-Type": "application/json", "User-Agent": "RUIN-Platform (https://github.com/10kDevils, 0.1)" },
-        body: body ? JSON.stringify(body) : undefined,
+        headers: { Authorization: `Bot ${this.token}`, ...(file ? {} : { "Content-Type": "application/json" }), "User-Agent": "RUIN-Platform (https://github.com/10kDevils, 0.1)" },
+        body: data,
       });
       if (res.status === 429) {
         const wait = Number((await res.json().catch(() => ({}))).retry_after || 1);

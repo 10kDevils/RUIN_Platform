@@ -59,8 +59,8 @@ The first upload posts every upcoming event and, over the next few 5-minute runs
 1. Go to <https://discord.com/developers/applications> → **New Application** → name it *RUIN*.
 2. **Bot** → **Reset Token** → copy the token and keep it private.
 3. Invite the bot with this link, putting your application ID (on **General Information**) in place of `APP_ID`:
-   `https://discord.com/oauth2/authorize?client_id=APP_ID&scope=bot&permissions=17910013709312`
-   That grants View Channel, Send Messages, Embed Links, Read Message History, Create Public Threads, Send Messages in Threads, Create Events and Manage Events, nothing else. (A bot already in the server can get any it lacks from its role: Server Settings → Roles → RUIN Herald.)
+   `https://discord.com/oauth2/authorize?client_id=APP_ID&scope=bot&permissions=17910013742080`
+   That grants View Channel, Send Messages, Embed Links, Attach Files, Read Message History, Create Public Threads, Send Messages in Threads, Create Events and Manage Events, nothing else. (A bot already in the server can get any it lacks from its role: Server Settings → Roles → RUIN Herald.)
 4. Make an `#events` channel that only org members can see. Turn on Developer Mode (User Settings → Advanced), then right-click the channel → **Copy Channel ID**.
 
 ### 1b. Slash commands
@@ -86,7 +86,7 @@ An event's picture is the cover of its Discord event and shows on its post. The 
 Each event's post has a thread named for the event and its day. Pressing a sign-up button adds the member to it. The bot needs Create Public Threads and Send Messages in Threads in the events channel; without them posts show everything themselves, and `/health` says so under `"eventThreads"`. Finished threads are closed, not deleted (deleting would take Manage Threads).
 
 ### 1e. Roster threads
-In the roster channel (`ROSTER_CHANNEL_ID`, an ordinary text channel) each guild has one short post, with how many members it has and how many are online, and a thread on it that holds the roster. If a thread or post is deleted by hand, the bot makes it again. Discord hides a thread after 7 quiet days; the bot opens it again at the next roster change. If a guild hasn't been heard from in 14 days, its post is removed and its thread emptied and closed (deleting threads would take Manage Threads, which the bot doesn't ask for). If the bot can't make threads, `/health` says which permissions are missing under `"rosters"`.
+In the roster channel (`ROSTER_CHANNEL_ID`, an ordinary text channel) each guild has one short post, with how many members it has and how many are online, and a thread on it that holds the roster in one message. Discord allows about 60 members in a message, so a bigger guild's lists who's online by class and has the whole roster attached as a text file, which needs Attach Files. If a thread or post is deleted by hand, the bot makes it again. Discord hides a thread after 7 quiet days; the bot opens it again at the next roster change. If a guild hasn't been heard from in 14 days, its post is removed and its thread emptied and closed (deleting threads would take Manage Threads, which the bot doesn't ask for). If the bot can't make threads, `/health` says which permissions are missing under `"rosters"`.
 
 ### 2. The Worker
 The database (`ruin-platform`) already exists, and its ID is in `worker/wrangler.toml`. The Worker creates its own tables the first time it runs.

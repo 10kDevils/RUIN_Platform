@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.22
+
+- **Each guild's roster is one message in its thread.** A guild of up to about 60 members is listed whole. Discord can't fit more in a message, so a bigger guild's shows who's online, grouped by class, with everyone (class, level, last online) in an attached text file. The extra messages from before are removed.
+- The file needs Attach Files in the roster channel. Without it the message goes up without the file, and `/health` says so under `"rosters"`. The invite link in the README asks for it.
+
 ## 0.1.21
 
 - **A thread for each event.** The events channel holds one short post per event: when, what type, how full each role is, and the sign-up buttons. Its thread has the rest: description, picture, who signed up, groups, soft reserves, the reminder and any chat. Existing posts are shortened and get their thread within a few minutes.
