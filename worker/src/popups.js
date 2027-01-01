@@ -13,15 +13,16 @@ const heading = (s) => (plain(String(s || "").replace(/\s+/g, " ").trim()).repla
 // ev: the event as its post shows it; guid: the member's character
 export function signupPopup(ev, guid) {
   const e = eventMessage(ev).embeds[0];
-  const fields = e.fields.filter((f) => f.name !== "\u200b").map((f) => `**${f.name}**\n${f.value}`);
+  // the choices below count every role, so only those with people are listed
+  const fields = e.fields.filter((f) => f.name !== "\u200b" && f.value !== "—").map((f) => `**${f.name}**\n${f.value}`);
   const signups = Object.values(ev.signups || {}), mine = (ev.signups || {})[guid];
   const [t, h] = ev.need || [], [m, r] = Array.isArray(ev.needDps) ? ev.needDps : [];
   const want = { T: t, H: h, M: m, R: r };
   const options = ["T", "H", "M", "R"].map((k) => {
     const n = signups.filter((s) => s.role === k).length;
-    return { value: k, label: ROLE[k], description: want[k] ? `${n} of ${want[k]} signed up` : `${n} signed up`, ...(mine && mine.role === k ? { default: true } : {}) };
+    return { value: k, label: `${ROLE[k]} (${want[k] ? `${n} of ${want[k]}` : n})`, ...(mine && mine.role === k ? { default: true } : {}) };
   });
-  if (mine) options.push({ value: "X", label: "Withdraw", description: "Take me off this event" });
+  if (mine) options.push({ value: "X", label: "Withdraw" });
   return { type: 9, data: { custom_id: `sg:${ev.id}`, title: heading(ev.title), components: [
     { type: 10, content: [e.description, ...fields].join("\n").slice(0, 3900) },
     label(mine ? "Change your sign-up" : "Sign up as", { type: 21, custom_id: "role", options, required: true }),

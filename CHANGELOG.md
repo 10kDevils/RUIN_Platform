@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.35
+
+- The sign-up pop-up is shorter, so the role choices show without scrolling.
+
 ## 0.1.34
 
 - **Sign up without leaving the list.** Sign up on an upcoming events message opens a pop-up with the event's details, who's signed up, and a choice of Tank, Healer, Melee, Ranged or Withdraw. Discord allows no buttons in a pop-up, so it's a choice and Submit. It works in every channel with the message, also in servers without event posts.

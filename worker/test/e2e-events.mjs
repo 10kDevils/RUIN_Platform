@@ -155,7 +155,7 @@ console.log("Pop-ups");
   check(/link your character/.test((await ask(3, member("66", ["r-test"]), { custom_id: "op:game2" })).data.content), "nor without a linked character");
   p = await ask(3, citizen, { custom_id: "op:game2" });
   const radio = () => p.data.components[1].component;
-  check(p.type === 9 && p.data.title === "Zul'Gurub" && /Healer.* 0/.test(p.data.components[0].content) && radio().options.map((x) => x.value).join("") === "THMR", "it opens the event in a pop-up, with the roles to pick");
+  check(p.type === 9 && p.data.title === "Zul'Gurub" && /^Healer \(0/.test(radio().options[1].label) && !/—/.test(p.data.components[0].content) && radio().options.map((x) => x.value).join("") === "THMR", "it opens the event in a pop-up, with the roles to pick");
   let a = (await pick("game2", "H")).data.content;
   const ev = (await scheduled()).find((x) => x.name === "Zul'Gurub");
   check(/Signed up \*\*Kaelen Dawnstrider\*\* as \*\*Healer/.test(a) && a.includes(`https://discord.com/events/${G}/${ev.id}`), "picking one signs up, with the Discord event to mark Interested");
