@@ -238,12 +238,13 @@ export async function syncRosters(env, calls = CALLS_PER_RUN) {
     }
     const { msg, file } = rosterMessage(roster, index);
     const place = async (m, f) => {
-      const hash = await sha(JSON.stringify([m, f]));
+      const hash = await sha(JSON.stringify([m, f || null]));
       if (g.pages[0] && g.pages[0].hash === hash) return true;
       const r = g.pages[0] ? await editPage(g, g.pages[0].id, m, f) : await call("POST", inThread(g), m, f);
       // the message or the whole thread was deleted: put the guild up again on the next pass
       if (r.missing) { await takeDown(name); return false; }
       if (g.pages[0]) g.pages[0].hash = hash; else g.pages.push({ id: r.id, hash });
+      if (f) g.pages[0].file = true; else if (f === null) delete g.pages[0].file;
       await save();
       return true;
     };
@@ -254,7 +255,11 @@ export async function syncRosters(env, calls = CALLS_PER_RUN) {
         noFiles = true;                 // or nothing may be sent here at all: the next try tells
       }
     }
-    if (up === undefined) up = await place(file ? withoutFile(msg) : msg, null);
+    if (up === undefined) {
+      // naming attachments at all, even to take one off, may need Attach Files, so
+      // that's only done when there is one (null takes it off)
+      up = await place(file ? withoutFile(msg) : msg, !file && g.pages[0] && g.pages[0].file ? null : undefined);
+    }
     if (!up) return false;
     // messages from when a roster was spread over several
     while (g.pages.length > 1) {
@@ -301,7 +306,7 @@ export async function syncRosters(env, calls = CALLS_PER_RUN) {
   if (firstError) {
     const text = String(firstError.message || firstError);
     await put(env, "roster_error", /\b403\b/.test(text)
-      ? "RUIN Herald needs View Channel, Send Messages, Create Public Threads and Send Messages in Threads in the roster channel."
+      ? `RUIN Herald needs View Channel, Send Messages, Create Public Threads and Send Messages in Threads in the roster channel. (Discord refused: ${text.slice(0, 200)})`
       : text.slice(0, 300));
   } else if (noFiles) {
     await put(env, "roster_error", "RUIN Herald needs Attach Files in the roster channel to show the whole roster of a big guild.");

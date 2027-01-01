@@ -92,6 +92,7 @@ await fetch(fake + "/_forbid_files");
 await up(roster("RUINOUS", 1000, 160), roster("Briar Fang", 4));
 await tick();
 d = await see();
+check(/Member3/.test(d.open("Briar Fang")[0].pages[0].embeds[0].description), "a small guild's roster doesn't need Attach Files");
 check(d.open("Briar Fang")[0].pages.length === 1, "extra messages from before are removed");
 check(d.open("RUINOUS")[0].pages.length === 1 && !d.open("RUINOUS")[0].pages[0].file && /Attach Files/.test((await health()).rosters), "without Attach Files the message still goes up, and /health says so");
 await fetch(fake + "/_forbid_files");

@@ -85,7 +85,7 @@ http.createServer((req, res) => {
     if (goneThreads.has(m[1])) return send(404, { message: "Unknown Channel", code: 10003 });
     const msg = body ? JSON.parse(body) : null;
     if (!fits(msg)) return send(400, { message: "Invalid Form Body", code: 50035 });
-    if (file && forbidFiles) return send(403, { message: "Missing Permissions", code: 50013 });
+    if (msg?.attachments && forbidFiles) return send(403, { message: "Missing Permissions", code: 50013 });
     if (msg && msg.attachments) { msg.file = file; delete msg.attachments; }
     const th = threads.get(m[1]);
     if (th && th.archived && req.method === "PATCH") return send(400, { message: "Thread is archived", code: 50083 });

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.24
+
+- Small guilds' rosters no longer ask Discord for anything that needs Attach Files. `/health` shows which request Discord refused when rosters are held up.
+
 ## 0.1.23
 
 - **Channel posts no longer repeat their thread.** An event's post is two lines: its name, then the time and how many signed up. The sign-up buttons, role counts and everything else are in the thread, which leaves out the name and time. A guild's roster post is one line: name, members, online, when it was updated. Existing posts are changed in place.

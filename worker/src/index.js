@@ -19,7 +19,7 @@ import { POST_LIFE, retirePosts, dropStoppedSeries, waitsForPrevious, sweepRemin
 import { syncPostAndThread, takeDownPost, sweepThreads, joinThread, postReminder, removeReminder, threadError } from "./threads.js";
 import { applyLinkClaims, withDiscord, discordRowsFor, inbox } from "./signups.js";
 
-const VERSION = "0.1.23";
+const VERSION = "0.1.24";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 
