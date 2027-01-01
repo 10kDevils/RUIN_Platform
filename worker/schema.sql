@@ -154,3 +154,14 @@ CREATE TABLE IF NOT EXISTS ddeletes (
   at          INTEGER NOT NULL,          -- the event's start
   t           INTEGER NOT NULL
 );
+
+-- Each event post's thread (its id is the post's): the message with the
+-- details, the thread's name, and whether it's waiting to be closed (threads.js)
+CREATE TABLE IF NOT EXISTS ethreads (
+  thread_id TEXT PRIMARY KEY,
+  page_id TEXT,
+  page_hash TEXT,
+  name TEXT,
+  note TEXT,
+  closing INTEGER NOT NULL DEFAULT 0
+);

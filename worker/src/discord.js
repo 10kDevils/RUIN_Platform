@@ -25,6 +25,41 @@ const short = (n) => plain(String(n || "?").split("-")[0]);
 // a sign-up's name: the whole name from the guild roster when known
 const who = (s) => short(s.fn || s.n);
 
+const signupButtons = (ev) => [{ type: 1, components: [
+  { type: 2, style: 2, label: "Tank", emoji: { name: ROLE_ICON.T }, custom_id: `su:${ev.id}:T` },
+  { type: 2, style: 2, label: "Healer", emoji: { name: ROLE_ICON.H }, custom_id: `su:${ev.id}:H` },
+  { type: 2, style: 2, label: "Melee", emoji: { name: ROLE_ICON.M }, custom_id: `su:${ev.id}:M` },
+  { type: 2, style: 2, label: "Ranged", emoji: { name: ROLE_ICON.R }, custom_id: `su:${ev.id}:R` },
+  { type: 2, style: 4, label: "Withdraw", custom_id: `su:${ev.id}:X` },
+] }];
+
+// The short post in the events channel: when, what, and how full each role
+// is. Everything else (eventMessage) is in its thread.
+export function eventPost(ev) {
+  const have = { T: 0, H: 0, M: 0, R: 0, D: 0 };
+  for (const s of Object.values(ev.signups || {})) if (s.role in have) have[s.role]++;
+  const need = ev.need || [0, 0, 0];
+  const split = Array.isArray(ev.needDps) ? ev.needDps : null;
+  const part = (icon, n, want) => `${icon} ${want ? `${n}/${want}` : n}`;
+  const counts = [part(ROLE_ICON.T, have.T, need[0]), part(ROLE_ICON.H, have.H, need[1])];
+  if (!split && need[2]) counts.push(part(`${ROLE_ICON.M}${ROLE_ICON.R}`, have.M + have.R + have.D, need[2]));
+  else {
+    counts.push(part(ROLE_ICON.M, have.M, split && split[0]), part(ROLE_ICON.R, have.R, split && split[1]));
+    if (have.D) counts.push(part(ROLE_ICON.D, have.D));
+  }
+  const meta = [ev.kind, ev.size ? `${ev.size}-player` : null, ev.weekly ? "weekly" : null].filter(Boolean).join(" · ");
+  return {
+    embeds: [{
+      title: plain(ev.title),
+      description: [`🕒 <t:${ev.at}:F> · <t:${ev.at}:R>`, meta, counts.join(" · ")].filter(Boolean).join("\n"),
+      color: KIND_COLOR[ev.kind] || 0xe6b862,
+    }],
+    components: signupButtons(ev),
+    allowed_mentions: { parse: [] },
+  };
+}
+
+// The event in full: in its thread, or the post itself when it can't have one.
 export function eventMessage(ev, { ended = false } = {}) {
   const signups = Object.values(ev.signups || {});
   const have = { T: 0, H: 0, M: 0, R: 0, D: 0 };
@@ -87,13 +122,7 @@ export function eventMessage(ev, { ended = false } = {}) {
       ...(ev.image && ev.image.url ? { image: { url: ev.image.url } } : {}),
       footer: { text: `Posted by ${short(ev.byFull || ev.by)}${ev.gu ? ` <${ev.gu}>` : ""} · sign up below or in game: /muster${signups.some((x) => x.via === "discord") ? " · 💬 signed up in Discord" : ""}` },
     }],
-    components: ended ? [] : [{ type: 1, components: [
-      { type: 2, style: 2, label: "Tank", emoji: { name: "🛡️" }, custom_id: `su:${ev.id}:T` },
-      { type: 2, style: 2, label: "Healer", emoji: { name: ROLE_ICON.H }, custom_id: `su:${ev.id}:H` },
-      { type: 2, style: 2, label: "Melee", emoji: { name: ROLE_ICON.M }, custom_id: `su:${ev.id}:M` },
-      { type: 2, style: 2, label: "Ranged", emoji: { name: ROLE_ICON.R }, custom_id: `su:${ev.id}:R` },
-      { type: 2, style: 4, label: "Withdraw", custom_id: `su:${ev.id}:X` },
-    ] }],
+    components: ended ? [] : signupButtons(ev),
     allowed_mentions: { parse: [] },
   };
 }
@@ -108,6 +137,7 @@ export function reminderMessage(ev) {
 
 export class Discord {
   constructor(env, channel) {
+    this.count = env.discordCalls;       // the timer counts a run's calls (index.js)
     this.base = env.DISCORD_API || "https://discord.com/api/v10";
     this.token = env.DISCORD_BOT_TOKEN;
     this.channel = channel === undefined ? env.EVENTS_CHANNEL_ID : channel;
@@ -116,6 +146,7 @@ export class Discord {
 
   async call(method, path, body) {
     for (let attempt = 0; attempt < 3; attempt++) {
+      if (this.count) this.count.n++;
       const res = await fetch(this.base + path, {
         method,
         headers: { Authorization: `Bot ${this.token}`, "Content-Type": "application/json", "User-Agent": "RUIN-Platform (https://github.com/10kDevils, 0.1)" },

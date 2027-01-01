@@ -9,16 +9,17 @@
 // for any Discord message that failed to update.
 
 import { mergeEvent, cleanEvent, KEEP_AFTER } from "./merge.js";
-import { Discord, eventMessage, reminderMessage } from "./discord.js";
+import { Discord, reminderMessage } from "./discord.js";
 import { SCHEMA } from "./schema.js";
 import { interactions, registerCommands } from "./interactions.js";
 import { applyRosters, syncRosters, fullNames } from "./rosters.js";
 import { expireReplies } from "./replies.js";
 import { syncScheduled, extrasFor, pendingForGame, markSeen, pendingIds, retireScheduled, deletedIds, pendingDeletes, pruneDeletes } from "./events.js";
 import { POST_LIFE, retirePosts, dropStoppedSeries, waitsForPrevious, sweepReminders } from "./weekly.js";
+import { syncPostAndThread, takeDownPost, sweepThreads, joinThread, postReminder, removeReminder, threadError } from "./threads.js";
 import { applyLinkClaims, withDiscord, discordRowsFor, inbox } from "./signups.js";
 
-const VERSION = "0.1.20";
+const VERSION = "0.1.21";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 
@@ -177,10 +178,6 @@ async function shownEvent(env, row) {
   const ev = await fullNames(env, withDiscord(JSON.parse(row.data), await discordRowsFor(env, row.id)));
   return { ...ev, ...(await extrasFor(env, row.id)) };
 }
-function messageFor(row, ev) {
-  return eventMessage(ev, { ended: now() >= row.at + KEEP_AFTER });
-}
-
 // The event's post, then its Discord event. What they show (whole names from
 // every roster, Discord sign-ups, picture) is worked out once for both.
 async function syncOne(env, discord, row) {
@@ -194,31 +191,20 @@ async function syncOne(env, discord, row) {
 async function syncPost(env, discord, row, ev) {
   if (!row.alive) {
     // deleted in game: its post and any reminder go too
-    if (row.message_id) await discord.remove(row.message_id);
+    if (row.message_id) await takeDownPost(env, discord, row.message_id, "🗑️ This event was deleted.");
     const rem = await env.DB.prepare("SELECT message_id FROM reminders WHERE event_id = ?").bind(row.id).first();
-    if (rem && rem.message_id) await discord.remove(rem.message_id);
+    if (rem && rem.message_id) await removeReminder(discord, rem.message_id);
     await env.DB.batch([
       env.DB.prepare("UPDATE events SET message_id = NULL, posted_hash = NULL WHERE id = ?").bind(row.id),
       env.DB.prepare("DELETE FROM reminders WHERE event_id = ?").bind(row.id),
     ]);
     return null;
   }
-  const msg = messageFor(row, ev);
-  const hash = await sha256(JSON.stringify(msg));
-  if (row.message_id && row.posted_hash === hash) return row.message_id;
   // posts come down 2 hours after the start (weekly ones move on: weekly.js)
-  if (!row.message_id && now() >= row.at + POST_LIFE) return null;
-  if (row.message_id && now() >= row.at + POST_LIFE) return row.message_id;   // the timer takes it down
+  if (now() >= row.at + POST_LIFE) return row.message_id || null;            // the timer takes it down
   // next week of a weekly event: no post of its own while this week's is up
   if (!row.message_id && await waitsForPrevious(env, ev)) return null;
-  let id = row.message_id;
-  if (id) {
-    const r = await discord.edit(id, msg);
-    if (r.missing) id = null;               // someone deleted the message: post it again
-  }
-  if (!id) id = (await discord.post(msg)).id;
-  await env.DB.prepare("UPDATE events SET message_id = ?, posted_hash = ? WHERE id = ?").bind(id, hash, row.id).run();
-  return id;
+  return syncPostAndThread(env, discord, row, ev);
 }
 
 async function syncDiscord(env, ids) {
@@ -235,7 +221,12 @@ async function syncDiscord(env, ids) {
   return errors;
 }
 
-async function scheduled(env) {
+// Cloudflare's free plan allows a Worker 50 outside calls a run. Event posts
+// go first, roster threads get what's left, and the next run carries on.
+const CALLS_PER_RUN = 45;
+
+async function scheduled(realEnv) {
+  const env = Object.create(realEnv, { discordCalls: { value: { n: 0 } } });
   try { await registerCommands(env); } catch (e) { console.error(e); }
   try { await expireReplies(env); } catch (e) { console.error(e); }
   try { await pruneDeletes(env, KEEP_AFTER); } catch (e) { console.error(e); }
@@ -246,10 +237,10 @@ async function scheduled(env) {
   const soon = (await env.DB.prepare("SELECT * FROM events WHERE alive = 1 AND reminded = 0 AND at > ? AND at <= ?").bind(t, t + REMIND_BEFORE).all()).results;
   for (const row of soon) {
     try {
-      const posted = await discord.post(reminderMessage(await fullNames(env, withDiscord(JSON.parse(row.data), await discordRowsFor(env, row.id)))));
+      const posted = await postReminder(env, discord, row, reminderMessage(await fullNames(env, withDiscord(JSON.parse(row.data), await discordRowsFor(env, row.id)))));
       await env.DB.batch([
         env.DB.prepare("UPDATE events SET reminded = 1 WHERE id = ?").bind(row.id),
-        env.DB.prepare("INSERT OR REPLACE INTO reminders (event_id, message_id) VALUES (?, ?)").bind(row.id, posted.id || ""),
+        env.DB.prepare("INSERT OR REPLACE INTO reminders (event_id, message_id) VALUES (?, ?)").bind(row.id, posted),
       ]);
     } catch (e) { console.error(e); }
   }
@@ -257,15 +248,19 @@ async function scheduled(env) {
   try {
     await retirePosts(env, discord, { remerge });
     await sweepReminders(env, discord);
+    await sweepThreads(env, discord);
     const stopped = await dropStoppedSeries(env);
     if (stopped.length) await syncDiscord(env, stopped);
     await retireScheduled(env);
   } catch (e) { console.error(e); }
   // anything whose message is out of date: earlier failures, weeks moved on
   const live = (await env.DB.prepare("SELECT * FROM events WHERE alive = 1 AND at > ?").bind(t - KEEP_AFTER - 86400).all()).results;
-  for (const row of live) { try { await syncOne(env, discord, row); } catch (e) { console.error(e); } }
+  for (const row of live) {
+    if (env.discordCalls.n >= CALLS_PER_RUN - 5) break;    // the rest on the next run
+    try { await syncOne(env, discord, row); } catch (e) { console.error(e); }
+  }
   // roster threads: bring them up to date, drop guilds gone quiet
-  try { await syncRosters(env); } catch (e) { console.error(e); }
+  try { await syncRosters(env, Math.max(0, Math.min(30, CALLS_PER_RUN - env.discordCalls.n))); } catch (e) { console.error(e); }
   // forget old events entirely after 30 days (their Discord messages stay)
   const cutoff = t - 30 * 86400;
   await env.DB.batch([
@@ -307,7 +302,7 @@ async function admin(req, env, path) {
   }
   if (req.method === "POST" && path === "/admin/resync") {
     const ids = (await env.DB.prepare("SELECT id FROM events WHERE alive = 1").all()).results.map((r) => r.id);
-    await env.DB.prepare("UPDATE events SET posted_hash = NULL").run();
+    await env.DB.batch([env.DB.prepare("UPDATE events SET posted_hash = NULL"), env.DB.prepare("UPDATE ethreads SET page_hash = NULL")]);
     return json({ ok: true, errors: await syncDiscord(env, ids) });
   }
   return json({ error: "not found" }, 404);
@@ -336,11 +331,12 @@ export default {
         let rosters = Boolean(env.ROSTER_CHANNEL_ID);
         const re = rosters && await env.DB.prepare("SELECT v FROM settings WHERE k = 'roster_error'").first();
         if (re) { try { rosters = JSON.parse(re.v); } catch { /* fine */ } }
-        return json({ ok: true, version: VERSION, herald: env.HERALD || "test", discord: new Discord(env).ready, commands: Boolean(cmd), interactions: Boolean(env.DISCORD_PUBLIC_KEY), rosters, discordEvents });
+        const te = await threadError(env);
+        return json({ ok: true, version: VERSION, herald: env.HERALD || "test", discord: new Discord(env).ready, commands: Boolean(cmd), interactions: Boolean(env.DISCORD_PUBLIC_KEY), rosters, eventThreads: te ? te.why : true, discordEvents });
       }
       if (path === "/ingest" && req.method === "POST") return await ingest(req, env, ctx);
       if (path === "/discord-signups" && req.method === "GET") return await scribeInbox(req, env);
-      if (path === "/interactions" && req.method === "POST") return await interactions(req, env, ctx, { applySnapshot, syncDiscord, remerge, keepAfter: KEEP_AFTER });
+      if (path === "/interactions" && req.method === "POST") return await interactions(req, env, ctx, { applySnapshot, syncDiscord, remerge, joinThread: (eventId, userId) => joinThread(env, new Discord(env), eventId, userId), keepAfter: KEEP_AFTER });
       if (path.startsWith("/admin/")) return await admin(req, env, path);
       return json({ error: "not found" }, 404);
     } catch (e) {

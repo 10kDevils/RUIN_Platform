@@ -41,7 +41,7 @@ async function event(sub, options, m, resolved) {
 const o = (name, value) => ({ name, value });
 const messages = async () => (await (await fetch(fake + "/_messages")).json());
 const scheduled = async () => (await (await fetch(fake + "/_sched")).json());
-const postOf = (msgs, title) => msgs.find((m) => m.embeds && m.embeds[0].title === title);
+const postOf = (msgs, title) => msgs.find((m) => m.channel !== "111" && m.components?.length && m.embeds && m.embeds[0].title === title);
 
 const admin = { Authorization: "Bearer adminsecret", "Content-Type": "application/json" };
 const sc = await (await fetch(worker + "/admin/scribes", { method: "POST", headers: admin, body: JSON.stringify({ name: "Officer PC" }) })).json();
@@ -81,7 +81,7 @@ check(/^https:\/\/cdn\.discordapp\.com\/guild-events\/s\d+\/h[0-9a-f]+\.png/.tes
 check(post?.components?.[0]?.components?.length === 5, "with sign-up buttons");
 let se = (await scheduled()).find((x) => x.name === "Molten Core");
 check(se && se.scheduled_start_time === new Date(want * 1000).toISOString() && se.scheduled_end_time === new Date((want + 3 * 3600) * 1000).toISOString(), "a matching Discord event, 3 hours for a raid");
-check(se && se.image && se.entity_type === 3 && /Bring fire resist/.test(se.description) && se.description.includes(`https://discord.com/channels/${G}/111/${post?.id}`), "with the picture, the note and a link to the post");
+check(se && se.image && se.entity_type === 3 && /Bring fire resist/.test(se.description) && se.description.includes(`https://discord.com/channels/${G}/111/${post?.channel}`), "with the picture, the note and a link to the post");
 r = await event("create", [o("title", "Onyxia"), o("date", "tomorrow"), o("time", "9pm")], kaelen);
 check(/US Eastern/.test(r), "the time zone is remembered");
 

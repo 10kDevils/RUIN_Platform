@@ -3,6 +3,7 @@
 // Two hours after an event starts, its post (and its reminder) is taken down.
 // A weekly event's post isn't taken down: it changes to next week's event,
 // with that week's (fresh) sign-ups, so the channel shows one post per series.
+// Its thread goes along; a one-off event's thread is closed (threads.js).
 //
 // Next week's event normally exists already: RUIN Muster posts it in game as
 // soon as this week's starts, with an id made from the series
@@ -12,6 +13,8 @@
 // so when Muster does roll the series over they're one and the same. Until a
 // list from the game holds it, a Scribe's list without it isn't a deletion
 // (as for events made in Discord); if the series is stopped in game, it goes.
+
+import { takeDownPost, removeReminder } from "./threads.js";
 
 const now = () => Math.floor(Date.now() / 1000);
 export const POST_LIFE = 2 * 3600;
@@ -66,19 +69,19 @@ export async function retirePosts(env, discord, deps) {
     try {
       const ev = JSON.parse(row.data);
       const reminder = await env.DB.prepare("SELECT message_id FROM reminders WHERE event_id = ?").bind(row.id).first();
-      if (reminder && reminder.message_id) { try { await discord.remove(reminder.message_id); } catch (e) { console.error(e); } }
+      if (reminder && reminder.message_id) { try { await removeReminder(discord, reminder.message_id); } catch (e) { console.error(e); } }
       await env.DB.prepare("DELETE FROM reminders WHERE event_id = ?").bind(row.id).run();
 
       // the week the post moves on to (rolled forward if long overdue)
       let next = await nextInstance(env, ev, row, t, deps);
       if (!next) {
-        await discord.remove(row.message_id);
+        await takeDownPost(env, discord, row.message_id, "");
         await env.DB.prepare("UPDATE events SET message_id = NULL, posted_hash = NULL WHERE id = ?").bind(row.id).run();
         continue;
       }
       if (next.message_id && next.message_id !== row.message_id) {
         // it got a post of its own somehow (e.g. before this rule): keep that one
-        await discord.remove(row.message_id);
+        await takeDownPost(env, discord, row.message_id, "");
       } else {
         await env.DB.prepare("UPDATE events SET message_id = ?, posted_hash = NULL WHERE id = ?").bind(row.message_id, next.id).run();
       }
@@ -151,7 +154,7 @@ export async function sweepReminders(env, discord) {
   ).bind(t - POST_LIFE).all()).results;
   for (const r of rows) {
     try {
-      if (r.message_id) await discord.remove(r.message_id);   // already gone is fine
+      if (r.message_id) await removeReminder(discord, r.message_id);   // already gone is fine
       await env.DB.prepare("DELETE FROM reminders WHERE event_id = ?").bind(r.event_id).run();
     } catch (e) { console.error(e); }
   }

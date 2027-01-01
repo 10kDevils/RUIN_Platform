@@ -43,6 +43,13 @@ http.createServer((req, res) => {
       console.log("POST thread", JSON.parse(body).name);
       return send(200, { id: st[2] });
     }
+    const mb = req.url.match(/^\/channels\/(\w+)\/thread-members\/(\w+)$/);
+    if (mb && req.method === "PUT") {
+      const t = threads.get(mb[1]);
+      if (!t) return send(404, { message: "Unknown Channel", code: 10003 });
+      (t.members = t.members || []).push(mb[2]);
+      return send(204);
+    }
     const ch = req.url.match(/^\/channels\/(\w+)$/);
     if (ch && goneThreads.has(ch[1])) return send(404, { message: "Unknown Channel", code: 10003 });
     if (ch && req.method === "PATCH") { Object.assign(threads.get(ch[1]), JSON.parse(body)); console.log("PATCH thread", body); return send(200, { id: ch[1] }); }
@@ -77,7 +84,7 @@ http.createServer((req, res) => {
     console.log(req.method, req.url, msg?.embeds?.[0]?.title || msg?.content || "");
     if (req.method === "POST") { const id = String(next++); messages.set(id, { ...msg, channel: m[1] }); return send(200, { id }); }
     if (!messages.has(m[2])) return send(404, { message: "Unknown Message" });
-    if (req.method === "PATCH") { messages.set(m[2], { ...msg, channel: m[1] }); return send(200, { id: m[2] }); }
+    if (req.method === "PATCH") { messages.set(m[2], { ...messages.get(m[2]), ...msg, channel: m[1] }); return send(200, { id: m[2] }); }
     if (req.method === "DELETE") { messages.delete(m[2]); return send(204); }
     send(405, {});
   });

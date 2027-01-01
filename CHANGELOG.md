@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.21
+
+- **A thread for each event.** The events channel holds one short post per event: when, what type, how full each role is, and the sign-up buttons. Its thread has the rest: description, picture, who signed up, groups, soft reserves, the reminder and any chat. Existing posts are shortened and get their thread within a few minutes.
+- Signing up with a button adds you to the event's thread.
+- Two hours after the start the post comes down and the thread is closed; it keeps the details and the chat. A weekly event's thread moves on to next week with its post, and is renamed for the new date. Deleting an event closes its thread with a note.
+- Needs Create Public Threads and Send Messages in Threads in the events channel. Without them, posts show everything themselves as before, and `/health` says so under `"eventThreads"`.
+- The timer keeps to Cloudflare's 50 outside calls a run: events first, then rosters, and the next run carries on.
+- The end-to-end suites run side by side.
+
 ## 0.1.20
 
 - **A thread for each guild's roster.** The roster channel now holds one short post per guild (members, online, when it was updated) with a thread on it, and the full roster is in the thread. The old roster posts are removed once every guild has its thread. Needs Create Public Threads and Send Messages in Threads; `/health` says if they're missing, and the invite link in the README asks for them.

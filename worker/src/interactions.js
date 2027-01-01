@@ -278,7 +278,9 @@ async function signupButton(env, i, ctx, deps) {
   if (!row || !row.alive || nowS >= row.at + deps.keepAfter) return "That event has ended or was deleted.";
   const ev = JSON.parse(row.data);
   await recordSignup(env, eventId, link, role);
-  ctx.waitUntil(deps.syncDiscord(env, [eventId]).catch((e) => console.error(e)));
+  ctx.waitUntil(deps.syncDiscord(env, [eventId])
+    .then(() => role !== "X" && deps.joinThread(eventId, user.id))
+    .catch((e) => console.error(e)));
   const what = ROLE[role];
   const title = String(ev.title || "the event").replace(/[*_~`|]/g, "");
   return (role === "X" ? `Withdrew **${link.name}** from **${title}**.` : `✅ Signed up **${link.name}** as **${what}** for **${title}** (<t:${ev.at}:f>).`) +

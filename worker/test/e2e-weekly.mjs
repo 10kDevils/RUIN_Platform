@@ -17,7 +17,9 @@ const up = (events, snap) => {
 };
 const tick = async () => { await fetch(worker + "/__scheduled?cron=*/5+*+*+*+*"); await wait(2500); };
 const messages = async () => (await (await fetch(fake + "/_messages")).json());
-const postsFor = (msgs, title) => msgs.filter((m) => m.embeds && m.embeds[0].title === title);
+const postsFor = (msgs, title) => msgs.filter((m) => m.channel === "111" && m.embeds && m.embeds[0].title === title);
+// the details of a post: the first message in its thread
+const detailsOf = (msgs, post) => msgs.find((m) => m.channel === post?.id && m.embeds);
 const showsTime = (m, at) => (m?.embeds[0].description || "").includes(`<t:${at}:F>`);
 
 // all of these started 2 hours ago, less 25 seconds: posted now, due shortly
@@ -49,8 +51,9 @@ check(postsFor(msgs, "Ragefire").length === 0, "a one-off event's post comes dow
 check(postsFor(msgs, "Dire Maul").length === 0, "so does a weekly event whose series was stopped");
 let strat = postsFor(msgs, "Strat Run");
 check(strat.length === 1 && strat[0].id === ids["Strat Run"] && showsTime(strat[0], T0 + WEEK), "a weekly post moves on to next week (same post)");
-check(strat[0] && !/Alice Ash/.test(JSON.stringify(strat[0].embeds[0].fields)), "with next week's (empty) sign-ups");
-check(strat[0] && strat[0].embeds[0].fields.some((f) => /Ranged 0\/2/.test(f.name)), "and what it asks for");
+const stratIn = detailsOf(msgs, strat[0]);
+check(stratIn && !/Alice Ash/.test(JSON.stringify(stratIn.embeds[0].fields)), "with next week's (empty) sign-ups");
+check(stratIn && stratIn.embeds[0].fields.some((f) => /Ranged 0\/2/.test(f.name)), "and what it asks for");
 let sch = postsFor(msgs, "Scholo Run");
 check(sch.length === 1 && sch[0].id === ids["Scholo Run"] && showsTime(sch[0], T0 + WEEK), "when the game already posted next week, the post moves on to that one");
 
