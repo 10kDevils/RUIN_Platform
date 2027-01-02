@@ -160,6 +160,19 @@ async function editOriginal(env, token, msg) {
   });
 }
 
+// Making, changing and deleting the org's events stays in the main server: in
+// another one, anybody could give themselves a role with the right name.
+// Anywhere else, the answer that says so.
+async function elsewhere(env, i) {
+  const main = await eventsGuild(env).catch(() => null);
+  if (!main || main === String(i.guild_id)) return null;
+  return reply({ type: 4, data: { content: "❌ Use this in the main RUIN server. Here you can sign up with the buttons on the event posts.", flags: EPHEMERAL } });
+}
+async function openSync(env, i) {
+  const ok = await maySync(env, i);
+  return reply(ok.ok ? syncModal() : { type: 4, data: { content: "❌ " + ok.why, flags: EPHEMERAL } });
+}
+
 export async function interactions(req, env, ctx, deps) {
   const body = await req.text();
   if (!(await verifySignature(env, req, body))) return new Response("invalid request signature", { status: 401 });
@@ -175,17 +188,11 @@ export async function interactions(req, env, ctx, deps) {
   if (i.type === 2 && i.data && i.data.name === "event") {
     const sub = (i.data.options || [])[0];
     if (sub && sub.name === "help") return reply({ type: 4, data: { content: HELP, flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
-    // making, changing and deleting the org's events stays in the main server:
-    // in another one, anybody could give themselves a role with the right name
     if (sub && ["create", "image", "delete", "sync"].includes(sub.name)) {
-      const main = await eventsGuild(env).catch(() => null);
-      if (main && main !== String(i.guild_id)) return reply({ type: 4, data: { content: "❌ Use this in the main RUIN server. Here you can sign up with the buttons on the event posts.", flags: EPHEMERAL } });
+      const no = await elsewhere(env, i);
+      if (no) return no;
     }
-    if (sub && sub.name === "sync") {
-      const ok = await maySync(env, i);
-      if (!ok.ok) return reply({ type: 4, data: { content: "❌ " + ok.why, flags: EPHEMERAL } });
-      return reply(syncModal());
-    }
+    if (sub && sub.name === "sync") return openSync(env, i);
     if (sub && sub.name === "link") {
       ctx.waitUntil(trackReply(env, i, "link").catch((e) => console.error(e)));
       return reply({ type: 4, data: { content: await linkReply(env, i), flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
@@ -245,6 +252,10 @@ export async function interactions(req, env, ctx, deps) {
     const content = await signUp(env, i, ctx, deps, i.data.custom_id.slice(3, -2), i.data.custom_id.slice(-1));
     ctx.waitUntil(trackReply(env, i, "ev:" + i.data.custom_id.slice(3, -2)).catch((e) => console.error(e)));
     return reply({ type: 4, data: { content, flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
+  }
+  // Sync from App on an upcoming events message: /event sync, as a button
+  if (i.type === 3 && i.data && i.data.custom_id === "fromapp") {
+    return (await elsewhere(env, i)) || (await openSync(env, i));
   }
   // Sync to App on an upcoming events message: for whoever may sign up
   if (i.type === 3 && i.data && i.data.custom_id === "app") {

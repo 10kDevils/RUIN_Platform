@@ -87,7 +87,9 @@ An event's picture is the cover of its Discord event and shows on its post. Unti
 ### 1d. Upcoming events
 The events channel also has one message listing every upcoming event, soonest first. Sign up opens a pop-up with the event and a choice of role. It's edited as things change, and posted again at the bottom within 5 minutes of a new event post. If it's deleted by hand, it comes back the same way.
 
-**Sync to App**, at the bottom of that message, gives any member with the sign-up role a code with every event, its sign-ups and what was deleted in Discord, to paste into RUIN Muster (Sync from Discord, or `/event paste`). Their Muster passes what's new on to the org, so it works without an officer or a Scribe. Each bot signs its codes with a key it makes on first use and keeps in its database; the public half is `appKey` on `/health`, and RUIN Muster only takes codes from the bots whose keys are in its `AppData.lua`. Long codes open on a page with a Copy button; its link works for 15 minutes.
+**Sync from App**, at the bottom of that message, opens the box for a Sync to Discord code, the same as `/event sync` and for the same members.
+
+**Sync to App**, beside it, gives any member with the sign-up role a code with every event, its sign-ups and what was deleted in Discord, to paste into RUIN Muster (Sync from Discord, or `/event paste`). Their Muster passes what's new on to the org, so it works without an officer or a Scribe. Each bot signs its codes with a key it makes on first use and keeps in its database; the public half is `appKey` on `/health`, and RUIN Muster only takes codes from the bots whose keys are in its `AppData.lua`. Long codes open on a page with a Copy button; its link works for 15 minutes.
 
 `/event upcoming` in any other text channel posts just this message there every 6 hours. Options: `hours` (1 to 168), `guild` (only that guild's events), `stop`. Each new one replaces the one before, and it's kept up to date in between. Its Sign up buttons work in any server. `/health` shows how many channels get it under `"upcoming"`, or what's stopping one.
 

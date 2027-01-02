@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.39
+
+- **Sync from App**, beside Sync to App on the upcoming events message: opens the box for a Sync to Discord code from RUIN Muster, the same as `/event sync` and for the same members.
+
 ## 0.1.38
 
 - **Sync to App.** A button on the upcoming events message gives any member with the sign-up role a code with every event, its sign-ups (made in Discord too) and what was deleted in Discord. Pasted into RUIN Muster (Sync from Discord), it brings that Muster up to date, which passes what's new on to the org. No officer or RUIN Scribe needed.

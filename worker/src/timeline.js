@@ -81,7 +81,9 @@ export function timelineMessage(events, guild, channel, icons = {}) {
     inner.push(line, text(`**Later on**\n${lines.join("\n")}`));
   }
   if (!events.length) inner.push(line, text("Nothing planned yet. Make one with `/event create`, or in game with /muster."));
-  if (events.length) inner.push(line, { type: 1, components: [{ type: 2, style: 2, label: "Sync to App", emoji: { name: "📥" }, custom_id: "app" }] });
+  // Discord lines buttons up from the left: Sync from App can only be beside the other, not at the far right
+  const fromApp = { type: 2, style: 2, label: "Sync from App", emoji: { name: "📤" }, custom_id: "fromapp" };
+  inner.push(line, { type: 1, components: events.length ? [{ type: 2, style: 2, label: "Sync to App", emoji: { name: "📥" }, custom_id: "app" }, fromApp] : [fromApp] });
   return {
     flags: 1 << 15,                // made of components (Discord's IS_COMPONENTS_V2)
     components: [{ type: 17, accent_color: 0xe6b862, components: inner }],

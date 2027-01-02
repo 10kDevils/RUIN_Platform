@@ -334,6 +334,14 @@ console.log("Sync to App");
   check(JSON.stringify(await messages()).includes('"custom_id":"app"'), "the upcoming events message has the button");
   const no = await press("703", []);
   check(no.data.flags === 64 && /copy the app data/.test(no.data.content), "without the sign-up role: refused, privately");
+  const from = (who, guild = G) => send({ type: 3, token: tok(), guild_id: guild, member: who, data: { custom_id: "fromapp" } });
+  check(/"custom_id":"app"[^\]]*"custom_id":"fromapp"/.test(JSON.stringify(await messages())), "Sync from App is to its right");
+  const box = await from(member("701", ["r-officer"], "32"));
+  check(box.type === 9 && box.data.custom_id === "muster_sync", "it opens the box for Muster's code");
+  const notHere = await from(member("703", ["r-test"]));
+  check(notHere.type === 4 && notHere.data.flags === 64 && /can sync/.test(notHere.data.content), "only for members who may use /event sync");
+  const other = await from(member("701", [], "32"), "999");
+  check(other.type === 4 && /main RUIN server/.test(other.data.content), "and only in the main server");
   const read = (code) => {
     const [t, hashes, sig, ...items] = code.replace("RUIN-APP1:", "").split(".");
     return { t: Number(t), hashes, sig, n: Buffer.from(hashes, "base64").length / 16, items: items.map((x) => deserialize(unlzw(Buffer.from(x, "base64")))) };
