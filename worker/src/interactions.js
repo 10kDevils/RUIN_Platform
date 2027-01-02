@@ -19,12 +19,13 @@ import { ROLE } from "./discord.js";
 import { EVENT_COMMAND, eventsGuild, createEvent, imageCommand, pictureFor, setPicture, interestedLink, autocomplete, deleteCommand, confirmDelete } from "./events.js";
 import { mirrorCommand, knownGuilds } from "./mirrors.js";
 import { upcomingCommand } from "./feeds.js";
+import { CHAT_CHECK, chatCheck, isTest } from "./chatcheck.js";
 import { appReply } from "./appdata.js";
 import { signupPopup, picturePopup, chosen } from "./popups.js";
 import { decodeCode, payloadEvents } from "./code.js";
 import { hasSignupRole, hasRole, issueCode, linkOf, recordSignup, applyLinkClaims } from "./signups.js";
 
-export const COMMANDS_VERSION = "7";
+export const COMMANDS_VERSION = "8";
 export const COMMANDS = [EVENT_COMMAND, {
   name: "herald",
   description: "The list of RUIN Herald's commands",
@@ -235,13 +236,13 @@ export async function interactions(req, env, ctx, deps) {
   }
   if (i.type === 2 && i.data && i.data.name === "event") {
     const sub = (i.data.options || [])[0];
-    if (sub && ["create", "image", "mirror", "upcoming"].includes(sub.name)) {
+    if (sub && (["create", "image", "mirror", "upcoming"].includes(sub.name) || (sub.name === CHAT_CHECK.name && isTest(env)))) {
       // answer within Discord's 3 seconds, then do the work and fill in the reply
-      const topic = sub.name === "create" ? "event-create" : sub.name === "mirror" || sub.name === "upcoming" ? sub.name : "image:" + String((sub.options || []).find((o) => o.name === "event")?.value || "");
+      const topic = sub.name === "create" ? "event-create" : ["mirror", "upcoming", CHAT_CHECK.name].includes(sub.name) ? sub.name : "image:" + String((sub.options || []).find((o) => o.name === "event")?.value || "");
       ctx.waitUntil(trackReply(env, i, topic).catch((e) => console.error(e)));
       ctx.waitUntil((async () => {
         let msg;
-        try { msg = sub.name === "create" ? await createEvent(env, i, sub, deps) : sub.name === "mirror" ? await mirrorCommand(env, i, sub, deps) : sub.name === "upcoming" ? await upcomingCommand(env, i, sub, deps) : await imageCommand(env, i, sub, deps); }
+        try { msg = sub.name === CHAT_CHECK.name ? await chatCheck(env, i, sub) : sub.name === "create" ? await createEvent(env, i, sub, deps) : sub.name === "mirror" ? await mirrorCommand(env, i, sub, deps) : sub.name === "upcoming" ? await upcomingCommand(env, i, sub, deps) : await imageCommand(env, i, sub, deps); }
         catch (e) { console.error(e); msg = "❌ Something went wrong on RUIN's server. Try again in a minute."; }
         await editOriginal(env, i.token, msg).catch((e) => console.error(e));
       })());
@@ -300,6 +301,9 @@ export async function interactions(req, env, ctx, deps) {
   return reply({ type: 4, data: { content: "RUIN Herald doesn't know that command yet.", flags: EPHEMERAL } });
 }
 
+// The test bot has one more: /event chat-check (chatcheck.js).
+export const commandsFor = (env) => (isTest(env) ? COMMANDS.map((c) => (c === EVENT_COMMAND ? { ...c, options: [...c.options, CHAT_CHECK] } : c)) : COMMANDS);
+
 // Registers the commands with Discord once per COMMANDS_VERSION (called from
 // the cron job). The set replaces the old one: /muster sync and
 // /link-character are gone, now /event sync and /event link.
@@ -311,7 +315,7 @@ export async function registerCommands(env, force = false) {
   const res = await fetch(`${base}/applications/${env.DISCORD_APP_ID}/commands`, {
     method: "PUT",
     headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}`, "Content-Type": "application/json" },
-    body: JSON.stringify(COMMANDS),
+    body: JSON.stringify(commandsFor(env)),
   });
   if (!res.ok) throw new Error(`registering commands: ${res.status} ${await res.text()}`);
   await env.DB.prepare("INSERT OR REPLACE INTO settings (k, v) VALUES ('commands_v', ?)").bind(COMMANDS_VERSION).run();

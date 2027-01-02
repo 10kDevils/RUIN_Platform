@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.40
+
+- **`/event chat-check`, on the test bot only.** Shows what the bot can read in a channel linked to a guild's in-game chat: a trial for syncing events through guild chat, since Discord lets no bot post there. Nothing is stored, and the live bot doesn't have the command.
+
 ## 0.1.39
 
 - **Sync from App**, beside Sync to App on the upcoming events message: opens the box for a Sync to Discord code from RUIN Muster, the same as `/event sync` and for the same members.
