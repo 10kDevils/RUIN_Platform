@@ -26,4 +26,5 @@ export const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS interest ( event_id TEXT NOT NULL, discord_id TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (event_id, discord_id) )",
   "CREATE TABLE IF NOT EXISTS interest_checks ( event_id TEXT PRIMARY KEY, sched_id TEXT NOT NULL, n INTEGER NOT NULL, t INTEGER NOT NULL )",
   "CREATE TABLE IF NOT EXISTS app_pages ( token TEXT PRIMARY KEY, code TEXT NOT NULL, t INTEGER NOT NULL )",
+  "CREATE TABLE IF NOT EXISTS gchats ( channel_id TEXT PRIMARY KEY, guild_id TEXT NOT NULL, last_id TEXT NOT NULL, by_id TEXT, t INTEGER NOT NULL, heard TEXT, refused TEXT, error TEXT, busy INTEGER NOT NULL DEFAULT 0 )",
 ];

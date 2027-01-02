@@ -6,7 +6,7 @@ import crypto from "node:crypto";
 const port = Number(process.argv[2] || 8788);
 const messages = new Map();
 let next = 1000;
-const replies = [];
+const replies = [], said = [];
 
 const removed = [];
 const buttons = {};
@@ -33,6 +33,18 @@ http.createServer((req, res) => {
     }
     const send = (code, obj) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(obj ? JSON.stringify(obj) : ""); };
     if (req.url === "/_messages") return send(200, [...messages.entries()].map(([id, m]) => ({ id, ...m })));
+    // guild chat (e2e-guildchat): lines said in a linked channel, members and the server
+    if (req.url.startsWith("/_say/")) { const m = { id: String(1000000 + said.length), type: 0, flags: 65536, application_id: "1384671873593512078", timestamp: new Date().toISOString(), ...JSON.parse(body) }; said.push({ ...m, on: req.url.slice(6) }); return send(200, m); }
+    const rd = req.url.match(/^\/channels\/(\w+)\/messages\?limit=(\d+)(?:&after=(\d+))?$/);
+    if (rd && req.method === "GET") {
+      if (shut.has(rd[1])) return send(403, { message: "Missing Access", code: 50001 });
+      const there = said.filter((m) => m.on === rd[1] && (!rd[3] || BigInt(m.id) > BigInt(rd[3])));
+      return send(200, (rd[3] ? there.slice(0, +rd[2]) : there.slice(-rd[2])).reverse());
+    }
+    if (req.url === "/applications/@me") return send(200, { flags: 1 << 19 });
+    if (/^\/guilds\/\w+$/.test(req.url)) return send(200, { id: req.url.slice(8), owner_id: "1", roles: [{ id: req.url.slice(8), name: "@everyone", permissions: "1024" }, { id: "r-officer", name: "Officer", permissions: "0" }, { id: "r-test", name: "Test Server Role", permissions: "0" }] });
+    const gm = req.url.match(/^\/guilds\/\w+\/members\/(\w+)$/);
+    if (gm) return gm[1] === "404" ? send(404, { message: "Unknown Member" }) : send(200, { roles: gm[1] === "60" ? ["r-officer"] : ["r-test"] });
     if (/^\/guilds\/\w+\/roles$/.test(req.url)) return send(200, [{ id: "r-test", name: "Test Server Role" }, { id: "r-officer", name: "Officer" }, { id: "r-vip", name: "VIP" }]);
     if (req.url === "/_img/cover.png") { res.writeHead(200, { "Content-Type": "image/png" }); return res.end(PNG); }
     if (req.url === "/_sched") return send(200, [...sched.values()]);

@@ -37,7 +37,7 @@ SYNC_ROLES = "Director, Commander, Officer, Lieutenant, Sergeant, Corporal, Tech
 DEFAULT_TIMEZONE = "America/Los_Angeles"
 
 [triggers]
-crons = ["*/5 * * * *"]
+crons = ["* * * * *"]
 
 # ---------------------------------------------------------------------------
 # The live bot
@@ -46,7 +46,7 @@ crons = ["*/5 * * * *"]
 name = "ruin-platform-live"
 
 [env.live.triggers]
-crons = ["*/5 * * * *"]
+crons = ["* * * * *"]
 
 [[env.live.d1_databases]]
 binding = "DB"

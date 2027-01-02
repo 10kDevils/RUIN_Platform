@@ -19,13 +19,14 @@ Members can also work from Discord: sign up with the buttons on a post or in a p
 There are two ways to get events from the game to Discord:
 
 - **Sync to Discord (nothing to install).** In RUIN Muster, press Sync to Discord beside "Upcoming events" (or type `/event discord`), then in Discord type `/event sync` and paste. Long codes come in parts; paste each into its own box. Only people with Manage Server can use it, or roles named in `SYNC_ROLES`.
+- **By itself, through guild chat.** In World of Warcraft, link the guild's chat to a Discord channel, and have RUIN Herald read it with `/event auto` (it needs View Channel and Read Message History there, and Message Content Intent in the Developer Portal). Then an officer with a linked Discord account ticks Auto in RUIN Muster. While they're online, their Muster posts what changed in guild chat (`[RUIN] … ~RM1:…`; RUIN users don't see those lines), for every guild of the org, and the posts follow within about a minute. Only members who may use `/event sync` count. Discord's own sign-ups still reach the game as before. Press Sync to Discord once at the start, so both sides have the same list.
 - **RUIN Scribe (automatic).** Officers who run it get Discord updated on every reload or logout.
 
 Addons can't reach the internet. Every RUIN client already keeps a copy of the org's events, so only a few officers need to run the **Scribe**, a small app that uploads that copy whenever the game saves. When copies from different scribes disagree, the Worker merges them by Muster's own rules: the newest edit wins, and sign-ups come from the most recent save.
 
 | Folder | What it is |
 | --- | --- |
-| `worker/` | The Cloudflare Worker: `/ingest` for scribes, admin routes, Discord mirroring, a cron job every 5 minutes (reminders, taking posts and reminders down 2 hours after the start, weekly posts moving on, retries) |
+| `worker/` | The Cloudflare Worker: `/ingest` for scribes, admin routes, Discord mirroring, a cron job every minute (updates from guild chat) and every 5 minutes (reminders, taking posts and reminders down 2 hours after the start, weekly posts moving on, retries) |
 | `scribe/` | The Scribe, in Go. Builds one file each for Windows and Linux / Steam Deck |
 | `.github/workflows/scribe.yml` | Pushing a tag like `scribe-v0.1.0` builds both Scribes and attaches them to a release |
 
@@ -73,6 +74,7 @@ On the Developer Portal, under **General Information**, set **Interactions Endpo
 | `/event delete` | the event's creator | Delete an event you made (in Discord, or in game as your linked character), after a confirm button |
 | `/event link` | `SIGNUP_ROLE` | Link a Discord account to a WoW character (needed to sign up or make events); in game, `/event link <code>` |
 | `/event sync` | Manage Server, or `SYNC_ROLES` | Paste a Sync to Discord code |
+| `/event auto` | Manage Server | Update events by themselves from a channel linked to guild chat |
 | `/event mirror` | Manage Server | Copy the event posts to the channel it's used in (1e) |
 | `/event upcoming` | Manage Server | Post just the upcoming events message in the channel every few hours (1d) |
 | `/event help`, `/herald`, `/muster` | everyone | The list of commands |

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.41
+
+- **Events update by themselves from guild chat.** World of Warcraft can link a guild's chat to a Discord channel. An officer's RUIN Muster (with Auto ticked) says there what changed in the game, and RUIN Herald reads it every minute and updates the event posts: new and changed events, sign-ups, withdrawals, published groups and deletions. `/event auto` with the channel sets it up (Manage Server), without one shows how it's going, and `stop` ends it.
+- Only lines the game itself sent count, from members with Manage Server or a role in `SYNC_ROLES`. It needs View Channel and Read Message History in that channel, and the application's Message Content Intent.
+- Withdrawing in game also takes off a sign-up made in Discord, when it comes this way.
+- `/event chat-check`, the trial for this, is gone. The timer now runs every minute; everything but guild chat still happens every 5.
+
 ## 0.1.40
 
 - **`/event chat-check`, on the test bot only.** Shows what the bot can read in a channel linked to a guild's in-game chat: a trial for syncing events through guild chat, since Discord lets no bot post there. Nothing is stored, and the live bot doesn't have the command.

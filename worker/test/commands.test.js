@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { commandsFor, COMMANDS } from "../src/interactions.js";
+import { COMMANDS } from "../src/interactions.js";
 
 // Discord refuses the whole set if any command breaks its rules
 function checkOptions(opts, where) {
@@ -29,14 +29,7 @@ test("every command meets Discord's rules", () => {
     checkOptions(c.options, "/" + c.name);
   }
   assert.deepEqual(COMMANDS.map((c) => c.name), ["event", "herald", "muster"]);
-  assert.deepEqual(COMMANDS.find((c) => c.name === "event").options.map((o) => o.name), ["create", "image", "delete", "link", "sync", "mirror", "upcoming", "help"], "everything is under /event");
+  assert.deepEqual(COMMANDS.find((c) => c.name === "event").options.map((o) => o.name), ["create", "image", "delete", "link", "sync", "auto", "mirror", "upcoming", "help"], "everything is under /event");
   for (const c of COMMANDS) assert.equal(c.default_member_permissions, undefined, `/${c.name} is open to all; the bot checks roles and permissions`);
   assert.equal(COMMANDS.find((c) => c.name === "event").default_member_permissions, undefined, "/event is open to all; roles are checked by the bot");
-});
-
-test("only the test bot has /event chat-check", () => {
-  const subs = (env) => commandsFor(env).find((c) => c.name === "event").options.map((o) => o.name);
-  assert.ok(subs({ HERALD: "test" }).includes("chat-check"));
-  assert.ok(!subs({ HERALD: "live" }).includes("chat-check") && !subs({}).includes("chat-check"));
-  for (const c of commandsFor({ HERALD: "test" })) checkOptions(c.options, "/" + c.name);
 });
