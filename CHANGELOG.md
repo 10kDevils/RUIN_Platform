@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.38
+
+- **Sync to App.** A button on the upcoming events message gives any member with the sign-up role a code with every event, its sign-ups (made in Discord too) and what was deleted in Discord. Pasted into RUIN Muster (Sync from Discord), it brings that Muster up to date, which passes what's new on to the org. No officer or RUIN Scribe needed.
+- The code is signed with a key this bot makes for itself; `/health` shows the public half as `appKey`, which has to be in RUIN Muster (AppData.lua) for that bot's codes to count in game.
+- A code too long for a Discord message is on a page with a Copy button, behind a private link that works for 15 minutes.
+
 ## 0.1.37
 
 - **Interested signs you up.** Clicking Interested on a Discord event signs up the member's linked character, in the role it last signed up in (in Discord or in game), within about 5 minutes. Taking Interested back withdraws it, unless the sign-up was made or changed by hand. It needs a linked character, the sign-up role and an earlier sign-up; until then nothing happens. The Discord events say so.

@@ -3,7 +3,7 @@
 //   /event create     makes an event from Discord; /event image sets its
 //                     picture; /event delete deletes one you made (events.js).
 //   /event link       links a Discord account to a WoW character.
-//   /event sync       opens a box to paste RUIN Muster's "Copy for Discord"
+//   /event sync       opens a box to paste RUIN Muster's "Sync to Discord"
 //                     code; RUIN Herald then updates every event post from it.
 //                     Manage Server, or a role in SYNC_ROLES.
 //   /event mirror     copies the event posts to the channel it's used in
@@ -19,6 +19,7 @@ import { ROLE } from "./discord.js";
 import { EVENT_COMMAND, eventsGuild, createEvent, imageCommand, pictureFor, setPicture, interestedLink, autocomplete, deleteCommand, confirmDelete } from "./events.js";
 import { mirrorCommand, knownGuilds } from "./mirrors.js";
 import { upcomingCommand } from "./feeds.js";
+import { appReply } from "./appdata.js";
 import { signupPopup, picturePopup, chosen } from "./popups.js";
 import { decodeCode, payloadEvents } from "./code.js";
 import { hasSignupRole, hasRole, issueCode, linkOf, recordSignup, applyLinkClaims } from "./signups.js";
@@ -44,9 +45,10 @@ export const HELP = [
   "`/event image` — change or remove the picture of an event you made (to add one, use Add a picture on its post)",
   "`/event delete` — delete an event you made (here, or in game as your linked character)",
   "`/event link` — link your Discord account to your WoW character (to sign up and make events)",
-  "`/event sync` — paste a Copy for Discord code from RUIN Muster (Manage Server or a sync role)",
+  "`/event sync` — paste a Sync to Discord code from RUIN Muster (Manage Server or a sync role)",
   "`/event mirror` — copy the event posts to the channel you use it in, sign-ups shared (Manage Server)",
   "`/event upcoming` — post just the upcoming events in the channel you use it in, every 6 hours or as you choose (Manage Server)",
+  "**Sync to App** on the upcoming events message gives a code with every event, to paste into RUIN Muster in game (`/event paste`).",
   "`/event help`, `/herald`, `/muster` — this list",
   "Sign up with the buttons on each event post, or with Sign up on the upcoming events message. Interested on the Discord event works too, in the role you last signed up in.",
   "**In game:** `/event link <code>` links your character, `/event discord` copies Muster's events for `/event sync`, `/muster` opens RUIN Muster.",
@@ -91,7 +93,7 @@ function syncModal() {
     rows.push({ type: 1, components: [{
       type: 4, custom_id: `part${i}`, style: 2, max_length: 4000, required: i === 1,
       label: i === 1 ? "Code from RUIN Muster" : `Part ${i} (only if Muster showed parts)`,
-      placeholder: i === 1 ? "In Muster press Copy for Discord, Ctrl+C, then paste here" : undefined,
+      placeholder: i === 1 ? "In Muster press Sync to Discord, Ctrl+C, then paste here" : undefined,
     }] });
   }
   return { type: 9, data: { custom_id: "muster_sync", title: "Sync RUIN Muster events", components: rows } };
@@ -140,7 +142,7 @@ export async function handlePaste(env, interaction, { applySnapshot }) {
     await applyLinkClaims(env, claims);
   }
   const r = await applySnapshot(env, scribe, Math.floor(p.t), payloadEvents(p), { seen: Array.isArray(p.sn) ? p.sn : (p.sn && typeof p.sn === "object" ? Object.values(p.sn) : []) });
-  if (r.ignored) return "ℹ️ Already up to date: you've synced this code, or a newer one, before. Press Copy for Discord again for a fresh code.";
+  if (r.ignored) return "ℹ️ Already up to date: you've synced this code, or a newer one, before. Press Sync to Discord again for a fresh code.";
   const from = typeof p.by === "string" ? p.by.split("-")[0] : "Muster";
   let msg = `✅ Synced ${r.events} upcoming event${r.events === 1 ? "" : "s"} from ${from}'s RUIN Muster (copied ${ago(nowS - p.t)}). `;
   msg += r.changed ? `${r.changed} post${r.changed === 1 ? "" : "s"} updated.` : "Discord already matched.";
@@ -243,6 +245,13 @@ export async function interactions(req, env, ctx, deps) {
     const content = await signUp(env, i, ctx, deps, i.data.custom_id.slice(3, -2), i.data.custom_id.slice(-1));
     ctx.waitUntil(trackReply(env, i, "ev:" + i.data.custom_id.slice(3, -2)).catch((e) => console.error(e)));
     return reply({ type: 4, data: { content, flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
+  }
+  // Sync to App on an upcoming events message: for whoever may sign up
+  if (i.type === 3 && i.data && i.data.custom_id === "app") {
+    const allowed = await hasSignupRole(env, i);
+    const r = allowed.ok ? await appReply(env, deps.origin) : { content: "❌ " + allowed.why.replace(/ can sign up /, " can copy the app data ").replace(/ to sign up /, " to copy the app data ") };
+    ctx.waitUntil(trackReply(env, i, "app").catch((e) => console.error(e)));
+    return reply({ type: 4, data: { ...r, flags: EPHEMERAL | (r.flags || 0), allowed_mentions: { parse: [] } } });
   }
   // Sign up on an upcoming events message: a pop-up, then what was picked in it
   if (i.type === 3 && i.data && /^op:/.test(i.data.custom_id || "")) {

@@ -16,6 +16,7 @@ import { applyRosters, syncRosters, fullNames } from "./rosters.js";
 import { expireReplies } from "./replies.js";
 import { syncScheduled, extrasFor, pendingForGame, markSeen, pendingIds, retireScheduled, deletedIds, pendingDeletes, pruneDeletes } from "./events.js";
 import { POST_LIFE, retirePosts, dropStoppedSeries, waitsForPrevious, sweepReminders } from "./weekly.js";
+import { appKey, appPage } from "./appdata.js";
 import { syncInterest } from "./interest.js";
 import { syncTimeline } from "./timeline.js";
 import { syncFeeds, feedsOf } from "./feeds.js";
@@ -23,7 +24,7 @@ import { syncMirrors, sweepMirrors, mirrorsOf } from "./mirrors.js";
 import { classIcons, uploadClassIcons } from "./classicons.js";
 import { applyLinkClaims, withDiscord, discordRowsFor, inbox } from "./signups.js";
 
-const VERSION = "0.1.37";
+const VERSION = "0.1.38";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 
@@ -414,11 +415,12 @@ export default {
         // how many channels get copies of the events, or what's stopping one
         const all = await mirrorsOf(env), mirrors = all.find((m) => m.error)?.error || all.length;
         const feeds = await feedsOf(env), upcoming = feeds.find((f) => f.error)?.error || feeds.length;
-        return json({ ok: true, version: VERSION, herald: env.HERALD || "test", discord: new Discord(env).ready, commands: Boolean(cmd), interactions: Boolean(env.DISCORD_PUBLIC_KEY), rosters, mirrors, upcoming, discordEvents });
+        return json({ ok: true, version: VERSION, herald: env.HERALD || "test", discord: new Discord(env).ready, commands: Boolean(cmd), interactions: Boolean(env.DISCORD_PUBLIC_KEY), rosters, mirrors, upcoming, discordEvents, appKey: await appKey(env) });
       }
+      if (path.startsWith("/app-data/") && req.method === "GET") return await appPage(env, path.slice(10));
       if (path === "/ingest" && req.method === "POST") return await ingest(req, env, ctx);
       if (path === "/discord-signups" && req.method === "GET") return await scribeInbox(req, env);
-      if (path === "/interactions" && req.method === "POST") return await interactions(req, env, ctx, { applySnapshot, shownEvent, syncDiscord, remerge, mirrorNow: (channel) => mirrorNow(env, channel), feedNow: (channel) => feedNow(env, channel), keepAfter: KEEP_AFTER });
+      if (path === "/interactions" && req.method === "POST") return await interactions(req, env, ctx, { origin: new URL(req.url).origin, applySnapshot, shownEvent, syncDiscord, remerge, mirrorNow: (channel) => mirrorNow(env, channel), feedNow: (channel) => feedNow(env, channel), keepAfter: KEEP_AFTER });
       if (path.startsWith("/admin/")) return await admin(req, env, path);
       return json({ error: "not found" }, 404);
     } catch (e) {

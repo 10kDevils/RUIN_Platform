@@ -327,5 +327,41 @@ console.log("Interested signs up");
   check((await ev()).id !== gone.id && /Dot/.test(await names()), "a Discord event made again withdraws nobody");
 }
 
+console.log("Sync to App");
+{
+  const { deserialize, unlzw } = await import("../src/code.js");
+  const press = (id, roles) => send({ type: 3, token: tok(), guild_id: G, member: member(id, roles), data: { custom_id: "app" } });
+  check(JSON.stringify(await messages()).includes('"custom_id":"app"'), "the upcoming events message has the button");
+  const no = await press("703", []);
+  check(no.data.flags === 64 && /copy the app data/.test(no.data.content), "without the sign-up role: refused, privately");
+  const read = (code) => {
+    const [t, hashes, sig, ...items] = code.replace("RUIN-APP1:", "").split(".");
+    return { t: Number(t), hashes, sig, n: Buffer.from(hashes, "base64").length / 16, items: items.map((x) => deserialize(unlzw(Buffer.from(x, "base64")))) };
+  };
+  const get = async () => {
+    const d = (await press("701", ["r-test"])).data;
+    if (d.content && d.components) {
+      const url = new URL(d.components[0].components[0].url);
+      const page = await fetch(worker + url.pathname);
+      return { d, page, code: (await page.text()).match(/RUIN-APP1:[^<]+/)[0], path: url.pathname };
+    }
+    return { d, code: d.components[0].content.match(/RUIN-APP1:[^\n`]+/)[0] };
+  };
+  const one = await get(), a = read(one.code);
+  check((one.d.flags & 64) === 64 && a.n === a.items.length && a.items.length > 1, `a member gets the code, privately (${one.code.length} characters, ${a.items.length} items)`);
+  check((await get()).code === one.code, "the same code while nothing changes");
+  await fetch(worker + "/__sql", { method: "POST", body: JSON.stringify({ sql: "INSERT OR REPLACE INTO dsignups (event_id, discord_id, guid, name, role, t) VALUES ('int2', '799', 'Player-7-799', 'Newbie', 'T', ?)", args: [nowS()] }) });
+  const b = read((await get()).code);
+  check(b.t > a.t && b.sig !== a.sig && JSON.stringify(b.items).includes("Newbie"), "a sign-up in Discord makes a newer one");
+  for (let n = 0; n < 200; n++) await fetch(worker + "/__sql", { method: "POST", body: JSON.stringify({ sql: "INSERT INTO dsignups (event_id, discord_id, guid, name, role, t) VALUES ('int2', ?, ?, ?, 'T', ?)", args: ["8" + n, "Player-7-8" + n * 977, "Nam" + n * 7919, nowS() - n * 37] }) });
+  const long = await get();
+  check(long.page && long.page.status === 200 && /no-store/.test(long.page.headers.get("cache-control")) && /nonce-/.test(long.page.headers.get("content-security-policy")) && read(long.code).items.length === b.items.length, "a long code is on a page of its own");
+  check((await fetch(worker + "/app-data/" + "x".repeat(32))).status === 404, "a made-up link shows nothing");
+  await fetch(worker + "/__sql", { method: "POST", body: JSON.stringify({ sql: "UPDATE app_pages SET t = t - 1000", args: [] }) });
+  check((await fetch(worker + long.path)).status === 404, "and its link runs out");
+  const h = await (await fetch(worker + "/health")).json();
+  check(/^[0-9a-f]{64}$/.test(h.appKey), "/health shows the public key");
+}
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

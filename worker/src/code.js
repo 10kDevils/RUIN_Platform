@@ -1,4 +1,4 @@
-// Reading RUIN Muster's "Copy for Discord" codes (Muster's Sync.lua writes them).
+// Reading RUIN Muster's "Sync to Discord" codes (Muster's Sync.lua writes them).
 //   RUIN-DISCORD1:<base64 of LZW-compressed serialized payload>.<djb2 hash>
 // payload = { v = 1, t = export time, by = who, e = { event, ... } }
 // event   = { id, title, kind, at, t, by, gu, desc, size, weekly (1/0), need,
@@ -103,12 +103,12 @@ export function deserialize(bytes) {
 // Paste boxes in, Muster's payload out (or an error message a person can act on).
 export function decodeCode(text) {
   const code = String(text || "").replace(/\s+/g, "");
-  if (!code) return { error: "The box was empty. In RUIN Muster, press Copy for Discord, then paste here." };
+  if (!code) return { error: "The box was empty. In RUIN Muster, press Sync to Discord, then paste here." };
   if (code.length > MAX_CODE) return { error: "That's longer than a Muster code can be." };
   const m = code.match(/^RUIN-DISCORD1:([A-Za-z0-9+/=]+)\.([0-9a-f]{8})$/);
   if (!m) {
     if (code.startsWith(PREFIX)) return { error: "Part of the code is missing. If Muster showed it in parts, paste each part into its own box, in order." };
-    return { error: "That isn't a RUIN Muster code. In Muster, press Copy for Discord, then paste it here." };
+    return { error: "That isn't a RUIN Muster code. In Muster, press Sync to Discord, then paste it here." };
   }
   if (djb2(m[1]) !== m[2]) return { error: "The code is damaged or incomplete. Copy it from Muster again (Ctrl+A, then Ctrl+C)." };
   let payload;

@@ -74,7 +74,7 @@ export const EVENT_COMMAND = {
   }, {
     type: 1, name: "link", description: "Link your Discord account to your WoW character, to sign up and make events here",
   }, {
-    type: 1, name: "sync", description: "Paste a Copy for Discord code from RUIN Muster to update the event posts",
+    type: 1, name: "sync", description: "Paste a Sync to Discord code from RUIN Muster to update the event posts",
   }, {
     type: 1, name: "mirror", description: "Copy the event posts to this channel, with shared sign-ups (Manage Server)",
     options: [

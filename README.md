@@ -18,7 +18,7 @@ Members can also work from Discord: sign up with the buttons on a post or in a p
 
 There are two ways to get events from the game to Discord:
 
-- **Copy for Discord (nothing to install).** In RUIN Muster, press Copy for Discord beside "Upcoming events" (or type `/event discord`), then in Discord type `/event sync` and paste. Long codes come in parts; paste each into its own box. Only people with Manage Server can use it, or roles named in `SYNC_ROLES`.
+- **Sync to Discord (nothing to install).** In RUIN Muster, press Sync to Discord beside "Upcoming events" (or type `/event discord`), then in Discord type `/event sync` and paste. Long codes come in parts; paste each into its own box. Only people with Manage Server can use it, or roles named in `SYNC_ROLES`.
 - **RUIN Scribe (automatic).** Officers who run it get Discord updated on every reload or logout.
 
 Addons can't reach the internet. Every RUIN client already keeps a copy of the org's events, so only a few officers need to run the **Scribe**, a small app that uploads that copy whenever the game saves. When copies from different scribes disagree, the Worker merges them by Muster's own rules: the newest edit wins, and sign-ups come from the most recent save.
@@ -72,7 +72,7 @@ On the Developer Portal, under **General Information**, set **Interactions Endpo
 | `/event image` | `EVENT_ROLES` | Add, change or remove an event's picture (with just the event, it opens an upload window): only its creator, or members with Manage Events |
 | `/event delete` | the event's creator | Delete an event you made (in Discord, or in game as your linked character), after a confirm button |
 | `/event link` | `SIGNUP_ROLE` | Link a Discord account to a WoW character (needed to sign up or make events); in game, `/event link <code>` |
-| `/event sync` | Manage Server, or `SYNC_ROLES` | Paste a Copy for Discord code |
+| `/event sync` | Manage Server, or `SYNC_ROLES` | Paste a Sync to Discord code |
 | `/event mirror` | Manage Server | Copy the event posts to the channel it's used in (1e) |
 | `/event upcoming` | Manage Server | Post just the upcoming events message in the channel every few hours (1d) |
 | `/event help`, `/herald`, `/muster` | everyone | The list of commands |
@@ -86,6 +86,8 @@ An event's picture is the cover of its Discord event and shows on its post. Unti
 
 ### 1d. Upcoming events
 The events channel also has one message listing every upcoming event, soonest first. Sign up opens a pop-up with the event and a choice of role. It's edited as things change, and posted again at the bottom within 5 minutes of a new event post. If it's deleted by hand, it comes back the same way.
+
+**Sync to App**, at the bottom of that message, gives any member with the sign-up role a code with every event, its sign-ups and what was deleted in Discord, to paste into RUIN Muster (Sync from Discord, or `/event paste`). Their Muster passes what's new on to the org, so it works without an officer or a Scribe. Each bot signs its codes with a key it makes on first use and keeps in its database; the public half is `appKey` on `/health`, and RUIN Muster only takes codes from the bots whose keys are in its `AppData.lua`. Long codes open on a page with a Copy button; its link works for 15 minutes.
 
 `/event upcoming` in any other text channel posts just this message there every 6 hours. Options: `hours` (1 to 168), `guild` (only that guild's events), `stop`. Each new one replaces the one before, and it's kept up to date in between. Its Sign up buttons work in any server. `/health` shows how many channels get it under `"upcoming"`, or what's stopping one.
 
