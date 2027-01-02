@@ -4,8 +4,7 @@
 //   GET  /admin/scribes          (admin) list scribes
 //   POST /admin/scribes/:id/revoke
 //   GET  /health
-// Cron: every minute, updates from guild chat (guildchat.js); every 5
-// minutes: 15-minute reminders; posts and reminders taken
+// Cron (every 5 minutes): 15-minute reminders; posts and reminders taken
 // down 2 hours after the start (weekly posts move on: weekly.js); and a retry
 // for any Discord message that failed to update.
 
@@ -20,13 +19,12 @@ import { POST_LIFE, retirePosts, dropStoppedSeries, waitsForPrevious, sweepRemin
 import { appKey, appPage } from "./appdata.js";
 import { syncInterest } from "./interest.js";
 import { syncTimeline } from "./timeline.js";
-import { readGuildChats, chatsOf } from "./guildchat.js";
 import { syncFeeds, feedsOf } from "./feeds.js";
 import { syncMirrors, sweepMirrors, mirrorsOf } from "./mirrors.js";
 import { classIcons, uploadClassIcons } from "./classicons.js";
 import { applyLinkClaims, withDiscord, discordRowsFor, inbox } from "./signups.js";
 
-const VERSION = "0.1.42";
+const VERSION = "0.1.43";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 
@@ -417,8 +415,7 @@ export default {
         // how many channels get copies of the events, or what's stopping one
         const all = await mirrorsOf(env), mirrors = all.find((m) => m.error)?.error || all.length;
         const feeds = await feedsOf(env), upcoming = feeds.find((f) => f.error)?.error || feeds.length;
-        const chats = await chatsOf(env), guildChat = chats.find((c) => c.error)?.error || chats.length;
-        return json({ ok: true, version: VERSION, herald: env.HERALD || "test", discord: new Discord(env).ready, commands: Boolean(cmd), interactions: Boolean(env.DISCORD_PUBLIC_KEY), rosters, mirrors, upcoming, guildChat, discordEvents, appKey: await appKey(env) });
+        return json({ ok: true, version: VERSION, herald: env.HERALD || "test", discord: new Discord(env).ready, commands: Boolean(cmd), interactions: Boolean(env.DISCORD_PUBLIC_KEY), rosters, mirrors, upcoming, discordEvents, appKey: await appKey(env) });
       }
       if (path.startsWith("/app-data/") && req.method === "GET") return await appPage(env, path.slice(10));
       if (path === "/ingest" && req.method === "POST") return await ingest(req, env, ctx);
@@ -431,11 +428,5 @@ export default {
       return json({ error: "server error" }, 500);
     }
   },
-  async scheduled(event, realEnv, ctx) {
-    const env = counted(realEnv, CALLS_PER_RUN - FOR_ROSTERS);
-    const fifth = !event.scheduledTime || new Date(event.scheduledTime).getUTCMinutes() % 5 === 0;
-    ctx.waitUntil(ensureSchema(env)
-      .then(() => readGuildChats(env, { remerge, syncDiscord })).catch((e) => console.error(e))
-      .then(() => (fifth ? scheduled(env) : null)));
-  },
+  async scheduled(_event, env, ctx) { ctx.waitUntil(ensureSchema(env).then(() => scheduled(env))); },
 };

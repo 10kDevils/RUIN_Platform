@@ -26,6 +26,8 @@ export const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS interest ( event_id TEXT NOT NULL, discord_id TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (event_id, discord_id) )",
   "CREATE TABLE IF NOT EXISTS interest_checks ( event_id TEXT PRIMARY KEY, sched_id TEXT NOT NULL, n INTEGER NOT NULL, t INTEGER NOT NULL )",
   "CREATE TABLE IF NOT EXISTS app_pages ( token TEXT PRIMARY KEY, code TEXT NOT NULL, t INTEGER NOT NULL )",
-  "CREATE TABLE IF NOT EXISTS gchats ( channel_id TEXT PRIMARY KEY, guild_id TEXT NOT NULL, last_id TEXT NOT NULL, by_id TEXT, t INTEGER NOT NULL, heard TEXT, refused TEXT, error TEXT, busy INTEGER NOT NULL DEFAULT 0 )",
-  "CREATE TABLE IF NOT EXISTS gchat_hide ( channel_id TEXT PRIMARY KEY, trash TEXT NOT NULL DEFAULT '[]' )",
+  // what reading guild chat kept (0.1.41 and 0.1.42, taken out in 0.1.43)
+  "DROP TABLE IF EXISTS gchats",
+  "DROP TABLE IF EXISTS gchat_hide",
+  "DELETE FROM settings WHERE k LIKE 'gchat:%'",
 ];

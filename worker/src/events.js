@@ -76,13 +76,6 @@ export const EVENT_COMMAND = {
   }, {
     type: 1, name: "sync", description: "Paste a Sync to Discord code from RUIN Muster to update the event posts",
   }, {
-    type: 1, name: "auto", description: "Update events by themselves from a channel linked to guild chat (Manage Server)",
-    options: [
-      { type: 7, name: "channel", description: "The channel the game's guild chat is linked to. Leave it out to see how it's going", channel_types: [0] },
-      { type: 5, name: "stop", description: "Stop reading that channel" },
-      { type: 5, name: "hide", description: "Delete RUIN Muster's update lines there once they're read (needs Manage Messages)" },
-    ],
-  }, {
     type: 1, name: "mirror", description: "Copy the event posts to this channel, with shared sign-ups (Manage Server)",
     options: [
       { type: 3, name: "guild", description: "Only this guild's events (every event if left out)", autocomplete: true, max_length: 48 },

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.43
+
+- **The guild chat route is gone.** `/event auto`, reading and hiding lines in a channel linked to guild chat, and the timer that ran every minute (it's every 5 again). Its lines looked out of place to players without RUIN. Events go between the game and Discord with Sync to App and Sync from App, `/event sync` or a RUIN Scribe. Events that came through guild chat stay.
+
 ## 0.1.42
 
 - **Hide the update lines.** `/event auto hide: True` deletes RUIN Muster's `[RUIN] … ~RM1:…` lines from the linked channel once they're read, within about a minute, and the ones already read among its last 100 messages. Off unless switched on; only lines the game sent in that form go. It needs Manage Messages in that channel.

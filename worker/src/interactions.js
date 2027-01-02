@@ -10,8 +10,6 @@
 //                     (mirrors.js). Manage Server.
 //   /event upcoming   posts just the upcoming events in the channel every few
 //                     hours (feeds.js). Manage Server.
-//   /event auto       updates events by themselves from a channel linked to a
-//                     guild's in-game chat (guildchat.js). Manage Server.
 //   /event help, /herald, /muster   the list of commands.
 // Discord sends each interaction to POST /interactions, signed with the
 // application's Ed25519 key; anything unsigned is refused.
@@ -21,13 +19,12 @@ import { ROLE } from "./discord.js";
 import { EVENT_COMMAND, eventsGuild, createEvent, imageCommand, pictureFor, setPicture, interestedLink, autocomplete, deleteCommand, confirmDelete } from "./events.js";
 import { mirrorCommand, knownGuilds } from "./mirrors.js";
 import { upcomingCommand } from "./feeds.js";
-import { autoCommand } from "./guildchat.js";
 import { appReply } from "./appdata.js";
 import { signupPopup, picturePopup, chosen } from "./popups.js";
 import { decodeCode, payloadEvents } from "./code.js";
 import { hasSignupRole, hasRole, issueCode, linkOf, recordSignup, applyLinkClaims } from "./signups.js";
 
-export const COMMANDS_VERSION = "10";
+export const COMMANDS_VERSION = "11";
 export const COMMANDS = [EVENT_COMMAND, {
   name: "herald",
   description: "The list of RUIN Herald's commands",
@@ -49,7 +46,6 @@ export const HELP = [
   "`/event delete` — delete an event you made (here, or in game as your linked character)",
   "`/event link` — link your Discord account to your WoW character (to sign up and make events)",
   "`/event sync` — paste a Sync to Discord code from RUIN Muster (Manage Server or a sync role)",
-  "`/event auto` — update events by themselves, from a channel linked to guild chat in game (Manage Server)",
   "`/event mirror` — copy the event posts to the channel you use it in, sign-ups shared (Manage Server)",
   "`/event upcoming` — post just the upcoming events in the channel you use it in, every 6 hours or as you choose (Manage Server)",
   "**Sync to App** on the upcoming events message gives a code with every event, to paste into RUIN Muster in game (`/event paste`).",
@@ -239,13 +235,13 @@ export async function interactions(req, env, ctx, deps) {
   }
   if (i.type === 2 && i.data && i.data.name === "event") {
     const sub = (i.data.options || [])[0];
-    if (sub && ["create", "image", "mirror", "upcoming", "auto"].includes(sub.name)) {
+    if (sub && ["create", "image", "mirror", "upcoming"].includes(sub.name)) {
       // answer within Discord's 3 seconds, then do the work and fill in the reply
-      const topic = sub.name === "create" ? "event-create" : ["mirror", "upcoming", "auto"].includes(sub.name) ? sub.name : "image:" + String((sub.options || []).find((o) => o.name === "event")?.value || "");
+      const topic = sub.name === "create" ? "event-create" : sub.name === "mirror" || sub.name === "upcoming" ? sub.name : "image:" + String((sub.options || []).find((o) => o.name === "event")?.value || "");
       ctx.waitUntil(trackReply(env, i, topic).catch((e) => console.error(e)));
       ctx.waitUntil((async () => {
         let msg;
-        try { msg = sub.name === "auto" ? await autoCommand(env, i, sub) : sub.name === "create" ? await createEvent(env, i, sub, deps) : sub.name === "mirror" ? await mirrorCommand(env, i, sub, deps) : sub.name === "upcoming" ? await upcomingCommand(env, i, sub, deps) : await imageCommand(env, i, sub, deps); }
+        try { msg = sub.name === "create" ? await createEvent(env, i, sub, deps) : sub.name === "mirror" ? await mirrorCommand(env, i, sub, deps) : sub.name === "upcoming" ? await upcomingCommand(env, i, sub, deps) : await imageCommand(env, i, sub, deps); }
         catch (e) { console.error(e); msg = "❌ Something went wrong on RUIN's server. Try again in a minute."; }
         await editOriginal(env, i.token, msg).catch((e) => console.error(e));
       })());
@@ -303,7 +299,6 @@ export async function interactions(req, env, ctx, deps) {
   }
   return reply({ type: 4, data: { content: "RUIN Herald doesn't know that command yet.", flags: EPHEMERAL } });
 }
-
 
 // Registers the commands with Discord once per COMMANDS_VERSION (called from
 // the cron job). The set replaces the old one: /muster sync and
