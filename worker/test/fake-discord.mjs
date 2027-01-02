@@ -41,6 +41,15 @@ http.createServer((req, res) => {
       const there = said.filter((m) => m.on === rd[1] && (!rd[3] || BigInt(m.id) > BigInt(rd[3])));
       return send(200, (rd[3] ? there.slice(0, +rd[2]) : there.slice(-rd[2])).reverse());
     }
+    const del = req.url.match(/^\/channels\/(777)\/messages\/([\w-]+)$/);
+    if (del && (req.method === "DELETE" || del[2] === "bulk-delete")) {
+      if (shut.has("nodelete")) return send(403, { message: "Missing Permissions", code: 50013 });
+      const ids = del[2] === "bulk-delete" ? JSON.parse(body).messages : [del[2]];
+      if (del[2] === "bulk-delete" && (ids.length < 2 || ids.length > 100)) return send(400, { message: "Invalid Form Body" });
+      for (const id of ids) { const k = said.findIndex((m) => m.id === id); if (k >= 0) said[k].on = "gone"; }
+      return send(204);
+    }
+    if (req.url === "/_said") return send(200, said.filter((m) => m.on === "777"));
     if (req.url === "/applications/@me") return send(200, { flags: 1 << 19 });
     if (/^\/guilds\/\w+$/.test(req.url)) return send(200, { id: req.url.slice(8), owner_id: "1", roles: [{ id: req.url.slice(8), name: "@everyone", permissions: "1024" }, { id: "r-officer", name: "Officer", permissions: "0" }, { id: "r-test", name: "Test Server Role", permissions: "0" }] });
     const gm = req.url.match(/^\/guilds\/\w+\/members\/(\w+)$/);

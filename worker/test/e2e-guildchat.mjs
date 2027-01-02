@@ -100,6 +100,29 @@ check(!(await post("Two Parts")) && Boolean(await post("late")), "a deleted even
 const before = (await posts()).length; await tick(); await tick();
 check((await posts()).length === before, "and it all stays so");
 
+// hiding the lines
+const there = async () => (await (await fetch(fake + "/_said")).json());
+const lines = async () => (await there()).filter((m) => m.application_id && /~RM1:/.test(m.content)).length;
+const others = (await there()).length - await lines();
+check((await lines()) > 10, "the lines stay unless asked");
+await fetch(fake + "/_shut/nodelete");
+check(/needs Manage Messages/.test(await auto({ hide: true })) && (await lines()) > 10, "hide says when it lacks Manage Messages");
+await send(E("Hidden", t0 + 80, "ev3"));
+check(Boolean(await post("Hidden")) && /Manage Messages/.test(await auto()), "events still update, and the status says so");
+await fetch(fake + "/_shut/nodelete"); await tick();
+check((await lines()) === 0 && (await there()).length === others, "once it has it, the lines go; other messages, and lines typed in Discord, stay");
+check(!/Manage Messages/.test(await auto()) && /deleted there/.test(await auto()), "and the status is clear");
+const parts = linesOf(E("In Parts", t0, "ev4"), ...Array.from({ length: 8 }, (_, i) => S("1-0E" + i, "Member Number " + i, "M", t0 + i, "ev4")));
+await say(parts[0]); await tick();
+check((await lines()) === 1, "a line waiting for the rest of its message stays");
+for (const l of parts.slice(1)) await say(l);
+await tick();
+check((await lines()) === 0 && /Melee 8/.test(fields(await post("In Parts"))), "until it's complete");
+check(/stay in/.test(await auto({ hide: false })), "hide can be switched off");
+await send(E("Shown", t0, "ev5"));
+check((await lines()) >= 1, "and then they stay again");
+check(/now deleted/.test(await auto({ hide: true })) && (await lines()) === 0, "switching it on clears the ones already read");
+
 await fetch(fake + "/_shut/777"); await tick();
 check(/Read Message History/.test(await auto()), "losing access shows in the status");
 await fetch(fake + "/_shut/777"); await tick();

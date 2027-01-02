@@ -19,6 +19,9 @@
 // is kept. Needs View Channel, Read Message History and the application's
 // Message Content Intent.
 //
+// Nobody but RUIN Herald needs those lines: with /event auto hide, it deletes
+// each once it's read (Manage Messages), and nothing else.
+//
 // Unlike a Scribe's upload, a message isn't the whole list: each record changes
 // one thing on top of what's known (held as one more source, "guild-chat").
 
@@ -175,6 +178,42 @@ async function applyMessages(env, done, { remerge }) {
 }
 
 // ---------------------------------------------------------------------------
+// Deleting the lines that are read
+// ---------------------------------------------------------------------------
+const BULK_DAYS = 13;                      // Discord deletes many at once only up to two weeks back
+const fromGame = (env, m) => m.application_id === (env.WOW_APP_ID || WOW_APP) && Boolean(m.author) && !m.author.bot;
+// The update lines among these messages, up to one that has been read.
+export function readLines(env, messages, upTo, t = now()) {
+  return messages.filter((m) => fromGame(env, m) && LINE.test(String(m.content || "")) && BigInt(m.id) <= BigInt(upTo)
+    && Date.parse(m.timestamp) / 1000 > t - BULK_DAYS * 86400).map((m) => m.id);
+}
+// Deletes these and what couldn't be deleted before. Throws when it can't; they wait for the next run.
+async function sweep(env, channel, ids) {
+  const row = await env.DB.prepare("SELECT trash FROM gchat_hide WHERE channel_id = ?").bind(channel).first();
+  if (!row) return;
+  const all = [...new Set([...JSON.parse(row.trash), ...ids])].slice(-500);
+  if (!all.length) return;
+  const save = (left) => env.DB.prepare("UPDATE gchat_hide SET trash = ? WHERE channel_id = ?").bind(JSON.stringify(left), channel).run();
+  const discord = new Discord(env, channel);
+  let done = 0;
+  try {
+    while (done < all.length) {
+      const some = all.slice(done, done + 100);
+      try {
+        if (some.length === 1) await discord.remove(some[0]);
+        else await discord.call("POST", `/channels/${channel}/messages/bulk-delete`, { messages: some });
+      } catch (e) { if (!/: 400 /.test(String(e))) throw e; console.error(e); }      // too old by now: they stay
+      done += some.length;
+    }
+  } catch (e) {
+    await save(all.slice(done));
+    throw /\b403\b/.test(String(e)) ? new Error(NO_DELETE) : e;
+  }
+  await save([]);
+}
+const NO_DELETE = "RUIN Herald can't hide the update lines: it needs Manage Messages in that channel.";
+
+// ---------------------------------------------------------------------------
 // The timer
 // ---------------------------------------------------------------------------
 // May this member use /event sync (Manage Server, or a role in SYNC_ROLES)?
@@ -194,7 +233,6 @@ async function trusted(env, discord, guild, user, facts) {
 
 // deps: { remerge, syncDiscord }
 export async function readGuildChats(env, deps) {
-  const app = env.WOW_APP_ID || WOW_APP;
   for (const c of await chatsOf(env)) {
     const claim = await env.DB.prepare("UPDATE gchats SET busy = ? WHERE channel_id = ? AND busy < ?").bind(now() + BUSY, c.channel_id, now()).run();
     if (!claim.meta.changes) continue;                     // another run is on it
@@ -209,7 +247,7 @@ export async function readGuildChats(env, deps) {
         if (page.length) after = page[page.length - 1].id;
         if (page.length < PAGE) break;
       }
-      const { done, from } = assemble(list.map((m) => (m.application_id === app && m.author && !m.author.bot ? m : { ...m, content: "" })));
+      const { done, from } = assemble(list.map((m) => (fromGame(env, m) ? m : { ...m, content: "" })));
       const facts = {}, take = [];
       let heard = null, refused = null;
       for (const m of done) {
@@ -220,6 +258,7 @@ export async function readGuildChats(env, deps) {
       await env.DB.prepare("UPDATE gchats SET last_id = ?, heard = COALESCE(?, heard), refused = COALESCE(?, refused), error = NULL WHERE channel_id = ?")
         .bind(from || c.last_id, heard && JSON.stringify(heard), refused && JSON.stringify(refused), c.channel_id).run();
       if (ids.length) await deps.syncDiscord(env, ids);
+      await sweep(env, c.channel_id, readLines(env, list, from || c.last_id));
     } catch (e) {
       console.error(e);
       await env.DB.prepare("UPDATE gchats SET error = ? WHERE channel_id = ?").bind(why(e), c.channel_id).run();
@@ -238,13 +277,14 @@ function why(e) {
 // /event auto
 // ---------------------------------------------------------------------------
 const plainName = (s) => String(s).replace(/[*_~`|<>@#]/g, "");
-function status(c) {
+function status(c, hidden) {
   const lines = [`**<#${c.channel_id}>**`];
   const say = (v, text) => { try { const [n, t] = JSON.parse(v); lines.push(text(plainName(n), `<t:${t}:R>`)); } catch { /* none yet */ } };
   if (c.error) lines.push(`⚠️ ${c.error}`);
   if (c.heard) say(c.heard, (n, t) => `Last update ${t}, from ${n}'s RUIN Muster.`);
   else lines.push("No updates heard yet.");
   if (c.refused) say(c.refused, (n, t) => `Ignored an update from ${n} ${t}: they need Manage Server or a role that may use \`/event sync\`.`);
+  if (hidden) lines.push("Update lines are deleted there once they're read.");
   return lines.join("\n");
 }
 const HOW = "In game, an officer ticks **Auto** in RUIN Muster (or types `/event auto`). Their guild chat must be linked to this channel, and their own Discord account to the game.";
@@ -253,13 +293,19 @@ export async function autoCommand(env, i, sub) {
   if (!mayManage(i)) return "❌ Only members with Manage Server can set this up.";
   const opt = (name) => (sub.options || []).find((o) => o.name === name)?.value;
   const id = String(opt("channel") || ""), chats = await chatsOf(env);
+  const hide = opt("hide");
+  if (!id && hide !== undefined && !opt("stop")) {
+    if (chats.length === 1) return await setHide(env, chats[0], hide);
+    return chats.length ? "❌ Pick the channel too." : "❌ Run `/event auto` with the channel your guild chat is linked to first.";
+  }
   if (!id) {
     if (opt("stop") && chats.length === 1) return await stop(env, chats[0].channel_id);
     if (opt("stop") && chats.length) return "❌ Pick the channel to stop reading.";
-    return chats.length ? chats.map(status).join("\n\n") : `Events don't update from guild chat yet. Run \`/event auto\` with the channel your guild chat is linked to.`;
+    return chats.length ? (await Promise.all(chats.map(async (c) => status(c, await hides(env, c.channel_id))))).join("\n\n") : `Events don't update from guild chat yet. Run \`/event auto\` with the channel your guild chat is linked to.`;
   }
   const cur = chats.find((c) => c.channel_id === id);
   if (opt("stop")) return cur ? await stop(env, id) : "ℹ️ That channel isn't read.";
+  if (cur && hide !== undefined) return await setHide(env, cur, hide);
   if (String(i.guild_id) !== String(await eventsGuild(env))) return "❌ Use this in the main RUIN server.";
   const picked = i.data.resolved?.channels?.[id];
   if (!/^\d+$/.test(id) || !picked || !(BigInt(picked.permissions || "0") & (VIEW | ADMINISTRATOR))) return "❌ Pick a channel you can see.";
@@ -275,10 +321,28 @@ export async function autoCommand(env, i, sub) {
   if (app.flags !== undefined && !(app.flags & CONTENT)) return "❌ RUIN Herald can't see message text yet: switch on Message Content Intent for the bot in Discord's Developer Portal.";
   await env.DB.prepare("INSERT INTO gchats (channel_id, guild_id, last_id, by_id, t) VALUES (?, ?, ?, ?, ?) ON CONFLICT(channel_id) DO UPDATE SET error = NULL")
     .bind(id, String(i.guild_id), last.length ? last[0].id : "0", String(i.member?.user?.id || ""), now()).run();
+  if (hide) await env.DB.prepare("INSERT OR IGNORE INTO gchat_hide (channel_id) VALUES (?)").bind(id).run();
   return `✅ Event posts now update by themselves from <#${id}>, within about a minute.\n${HOW}\nRun \`/event auto\` to see how it's going, or with \`stop\` to end it.`;
 }
 
 async function stop(env, id) {
-  await env.DB.prepare("DELETE FROM gchats WHERE channel_id = ?").bind(id).run();
+  await env.DB.batch(["gchats", "gchat_hide"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE channel_id = ?`).bind(id)));
   return `✅ Stopped reading <#${id}>.`;
+}
+
+const hides = async (env, id) => Boolean(await env.DB.prepare("SELECT 1 AS x FROM gchat_hide WHERE channel_id = ?").bind(id).first());
+
+// Switching it on also clears the lines already read, among the channel's last 100 messages.
+async function setHide(env, c, on) {
+  const id = c.channel_id;
+  if (!on) {
+    await env.DB.prepare("DELETE FROM gchat_hide WHERE channel_id = ?").bind(id).run();
+    return `✅ RUIN Muster's update lines stay in <#${id}> from now on.`;
+  }
+  await env.DB.prepare("INSERT OR IGNORE INTO gchat_hide (channel_id) VALUES (?)").bind(id).run();
+  try {
+    const list = await new Discord(env, id).call("GET", `/channels/${id}/messages?limit=100`);
+    await sweep(env, id, Array.isArray(list) ? readLines(env, list, c.last_id) : []);
+  } catch (e) { return `⚠️ ${why(e)} Once it has that, the lines go by themselves.`; }
+  return `✅ RUIN Muster's update lines are now deleted from <#${id}> within about a minute, once they're read. Other messages stay.`;
 }

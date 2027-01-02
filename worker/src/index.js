@@ -26,7 +26,7 @@ import { syncMirrors, sweepMirrors, mirrorsOf } from "./mirrors.js";
 import { classIcons, uploadClassIcons } from "./classicons.js";
 import { applyLinkClaims, withDiscord, discordRowsFor, inbox } from "./signups.js";
 
-const VERSION = "0.1.41";
+const VERSION = "0.1.42";
 const REMIND_BEFORE = 15 * 60;
 const MAX_EVENTS = 500;
 

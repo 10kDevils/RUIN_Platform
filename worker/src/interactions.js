@@ -27,7 +27,7 @@ import { signupPopup, picturePopup, chosen } from "./popups.js";
 import { decodeCode, payloadEvents } from "./code.js";
 import { hasSignupRole, hasRole, issueCode, linkOf, recordSignup, applyLinkClaims } from "./signups.js";
 
-export const COMMANDS_VERSION = "9";
+export const COMMANDS_VERSION = "10";
 export const COMMANDS = [EVENT_COMMAND, {
   name: "herald",
   description: "The list of RUIN Herald's commands",

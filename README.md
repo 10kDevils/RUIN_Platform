@@ -74,7 +74,7 @@ On the Developer Portal, under **General Information**, set **Interactions Endpo
 | `/event delete` | the event's creator | Delete an event you made (in Discord, or in game as your linked character), after a confirm button |
 | `/event link` | `SIGNUP_ROLE` | Link a Discord account to a WoW character (needed to sign up or make events); in game, `/event link <code>` |
 | `/event sync` | Manage Server, or `SYNC_ROLES` | Paste a Sync to Discord code |
-| `/event auto` | Manage Server | Update events by themselves from a channel linked to guild chat |
+| `/event auto` | Manage Server | Update events by themselves from a channel linked to guild chat. `hide: True` deletes RUIN Muster's update lines there once they're read (needs Manage Messages in that channel) |
 | `/event mirror` | Manage Server | Copy the event posts to the channel it's used in (1e) |
 | `/event upcoming` | Manage Server | Post just the upcoming events message in the channel every few hours (1d) |
 | `/event help`, `/herald`, `/muster` | everyone | The list of commands |

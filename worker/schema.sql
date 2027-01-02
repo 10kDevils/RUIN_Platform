@@ -175,3 +175,6 @@ CREATE TABLE IF NOT EXISTS app_pages ( token TEXT PRIMARY KEY, code TEXT NOT NUL
 -- Channels linked to a guild's in-game chat, read for RUIN Muster's updates (guildchat.js):
 -- last_id = read up to this message; heard/refused = [who, when] of the last update taken / ignored
 CREATE TABLE IF NOT EXISTS gchats ( channel_id TEXT PRIMARY KEY, guild_id TEXT NOT NULL, last_id TEXT NOT NULL, by_id TEXT, t INTEGER NOT NULL, heard TEXT, refused TEXT, error TEXT, busy INTEGER NOT NULL DEFAULT 0 );
+
+-- Linked channels whose update lines are deleted once read, and those still to delete (/event auto hide)
+CREATE TABLE IF NOT EXISTS gchat_hide ( channel_id TEXT PRIMARY KEY, trash TEXT NOT NULL DEFAULT '[]' );

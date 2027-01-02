@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.42
+
+- **Hide the update lines.** `/event auto hide: True` deletes RUIN Muster's `[RUIN] … ~RM1:…` lines from the linked channel once they're read, within about a minute, and the ones already read among its last 100 messages. Off unless switched on; only lines the game sent in that form go. It needs Manage Messages in that channel.
+
 ## 0.1.41
 
 - **Events update by themselves from guild chat.** World of Warcraft can link a guild's chat to a Discord channel. An officer's RUIN Muster (with Auto ticked) says there what changed in the game, and RUIN Herald reads it every minute and updates the event posts: new and changed events, sign-ups, withdrawals, published groups and deletions. `/event auto` with the channel sets it up (Manage Server), without one shows how it's going, and `stop` ends it.
